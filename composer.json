@@ -26,7 +26,7 @@
         "endroid/qr-code-bundle": "^5.0.0 || ^6.0.0"
     },
     "suggest": {
-        "npm-asset/sortablejs": "Provides drag 'n drop functionality. Install via `symfony console importmap:require sortablejs`.",
+        "npm-asset/sortablejs": "Provides drag'n drop functionality. Install via `symfony console importmap:require sortablejs`.",
         "@symfony/stimulus-bridge": "Required for Stimulus controllers to work. Install via `symfony console importmap:require @symfony/stimulus-bridge`.",
         "endroid/qr-code-bundle": "Required for QrField to work. Install via `composer require endroid/qr-code-bundle`."
     }
