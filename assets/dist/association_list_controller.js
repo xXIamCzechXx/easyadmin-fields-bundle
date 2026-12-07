@@ -10,6 +10,7 @@ const controller_association_list = class extends Controller {
         'field',
         'modal',
         'modalTitle',
+        'modalSearch',
         'modalBody',
         'modalFooter',
     ];
@@ -18,6 +19,7 @@ const controller_association_list = class extends Controller {
         url: String,
         filters: Object,
         columns: Object,
+        listColumns: Array,
         showFilter: Boolean,
         showSearch: Boolean,
         cancelLabel: String,
@@ -27,7 +29,86 @@ const controller_association_list = class extends Controller {
 
     connect() {
         this.selection = [];
-        this.modalInstance = new window.bootstrap.Modal(this.modalTarget);
+        this.selectionLabels = new Map();
+        this.currentFiltersForm = null;
+
+        // Keep references when the modal leaves this controller's Stimulus scope.
+        this.modalElements = Object.fromEntries(
+            ['modal', 'modalTitle', 'modalSearch', 'modalBody', 'modalFooter'].map((name) => [name, this.targets.find(name)]),
+        );
+        this.modalWindow = window;
+        try {
+            if (window.top.bootstrap?.Modal) this.modalWindow = window.top;
+        } catch (_) { /* A cross-origin parent cannot host the modal. */ }
+
+        if (this.modalElements.modal && this.modalWindow !== window) {
+            this.boundModalClick = (event) => {
+                const action = event.target.closest(`[data-action*="click->${this.identifier}#"]`)
+                    ?.dataset.action.split(/\s+/).find((action) => action.startsWith(`click->${this.identifier}#`))?.split('#')[1];
+                if (['cancel', 'confirm', 'cancelFilters', 'submitFilters'].includes(action)) {
+                    this[action](event);
+                } else {
+                    this.modalClick(event);
+                }
+            };
+            this.boundModalSubmit = (event) => this.modalSubmit(event);
+            this.modalElements.modal.addEventListener('click', this.boundModalClick);
+            this.modalElements.modal.addEventListener('submit', this.boundModalSubmit);
+            this.modalWindow.document.body.appendChild(this.modalElements.modal);
+        }
+
+        this.modalInstance = this.modalElements.modal
+            ? new this.modalWindow.bootstrap.Modal(this.modalElements.modal)
+            : null;
+
+        // Prevent selector inputs from participating in the entity form submission.
+        this.outerForm = this.element.closest('form');
+
+        if (this.outerForm) {
+            this.boundOuterSubmit = (e) => this.#handleOuterFormSubmit(e);
+            this.boundOuterFormData = (e) => this.#handleOuterFormData(e);
+
+            // Capture phase so we run before EasyAdmin/Turbo handlers.
+            this.outerForm.addEventListener('submit', this.boundOuterSubmit, true);
+            this.outerForm.addEventListener('formdata', this.boundOuterFormData, true);
+        }
+    }
+
+    disconnect() {
+        if (this.modalInstance) {
+            const modal = this.modalElements.modal;
+            const instance = this.modalInstance;
+            if (this.modalWindow !== window) {
+                modal.removeEventListener('click', this.boundModalClick);
+                modal.removeEventListener('submit', this.boundModalSubmit);
+                const hide = () => instance.hide();
+                const restore = () => {
+                    modal.removeEventListener('shown.bs.modal', hide);
+                    instance.dispose();
+                    this.element.appendChild(modal);
+                };
+                if (modal.style.display === 'block') {
+                    modal.addEventListener('hidden.bs.modal', restore, { once: true });
+                    modal.addEventListener('shown.bs.modal', hide, { once: true });
+                    hide();
+                } else {
+                    restore();
+                }
+            } else {
+                instance.dispose();
+            }
+            this.modalInstance = null;
+        }
+
+        if (this.outerForm) {
+            if (this.boundOuterSubmit) {
+                this.outerForm.removeEventListener('submit', this.boundOuterSubmit, true);
+            }
+            if (this.boundOuterFormData) {
+                this.outerForm.removeEventListener('formdata', this.boundOuterFormData, true);
+            }
+            this.outerForm = null;
+        }
     }
 
     open(e) {
@@ -36,14 +117,7 @@ const controller_association_list = class extends Controller {
         this.#syncInitialSelection();
         this.#setLoadingState(true);
 
-        let url = this.urlValue;
-
-        if (this.hasFiltersValue && this.filtersValue) {
-            const query = this.serialize({ filters: this.filtersValue });
-            url += `&${query}`;
-        }
-
-        this.#loadContent(url).finally(() => {
+        this.#loadContent(this.#resolveIndexUrl()).finally(() => {
             this.#setLoadingState(false);
         });
     }
@@ -51,38 +125,23 @@ const controller_association_list = class extends Controller {
     cancel(e) {
         e.preventDefault();
         this.selection = [];
-        this.modalInstance.hide();
+        this.selectionLabels.clear();
+        this.currentFiltersForm = null;
+        this.modalInstance?.hide();
     }
 
     confirm(e) {
         e.preventDefault();
 
-        if (0 === this.selection.length) {
-            this.modalInstance.hide();
+        this.#applySelectionToField();
 
-            return;
-        }
-
-        this.fieldTarget.value = this.fieldTarget.hasAttribute('multiple') ? this.selection : this.selection[0];
-        this.dispatchNativeChange(this.fieldTarget);
-
-        for (const id of this.selection) {
-            const row = this.modalBodyTarget.querySelector(`[data-id="${id}"]`);
-            const text = this.#getRowName(row);
-            this.applySelectedValue(id, text);
-
-            if (!this.fieldTarget.hasAttribute('multiple')) {
-                break;
-            }
-        }
-
-        this.modalInstance.hide();
+        this.modalInstance?.hide();
     }
 
     rowClick(e) {
         const row = e.target.closest('tr[data-id]');
 
-        if (null === e) {
+        if (null === row) {
             return;
         }
 
@@ -91,9 +150,23 @@ const controller_association_list = class extends Controller {
     }
 
     async modalClick(e) {
+        if (e.target.closest('.association-list-filters')) {
+            return;
+        }
+
+        const searchClearLink = e.target.closest('.content-search-reset');
+
+        if (null !== searchClearLink && this.modalElements.modalSearch.contains(searchClearLink)) {
+            e.preventDefault();
+
+            await this.#clearSearch();
+
+            return;
+        }
+
         const row = e.target.closest('tr[data-id]');
 
-        if (null !== row && this.modalBodyTarget.contains(row)) {
+        if (null !== row && this.modalElements.modalBody.contains(row)) {
             e.preventDefault();
             this.#toggleRow(row);
 
@@ -102,7 +175,7 @@ const controller_association_list = class extends Controller {
 
         const link = e.target.closest('a');
 
-        if (null === link || false === this.modalBodyTarget.contains(link)) {
+        if (null === link || false === this.modalElements.modalBody.contains(link)) {
             return;
         }
 
@@ -111,35 +184,69 @@ const controller_association_list = class extends Controller {
         }
 
         e.preventDefault();
-        this.#loadBodyOnly(link.href);
+        await this.#loadBodyOnly(link.href);
     }
 
     async modalSubmit(e) {
         const form = e.target;
 
-        if (!(form instanceof HTMLFormElement)) {
+        if (form?.tagName !== 'FORM') {
             return;
         }
 
-        if (!this.modalBodyTarget.contains(form)) {
+        if (!this.modalElements.modal.contains(form)) {
+            return;
+        }
+
+        // Skip filter forms — they are handled by submitFilters via button click
+        if (form.closest('.association-list-filters')) {
+            e.preventDefault();
             return;
         }
 
         e.preventDefault();
 
-        const method = form.getAttribute('method') || 'get';
-        const query = new URLSearchParams(new FormData(form)).toString();
-        const url = `${this.urlValue || this.fieldTarget.dataset.eaAjaxIndexUrl}&${query}`;
+        // If this is the search form, merge active filter params into the URL
+        const isSearchForm = form.querySelector('input[name="query"][type="search"]') !== null;
+        if (isSearchForm) {
+            await this.#submitSearchForm(form);
+        } else {
+            await this.#submitForm(form);
+        }
+    }
 
-        const response = await fetch(url, {
-            method: method.toUpperCase(),
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest',
-            },
-        });
+    async submitFilters(e) {
+        e.preventDefault();
 
-        const html = await response.text();
-        this.#populateFromResponse(html);
+        if (this.currentFiltersForm?.tagName !== 'FORM') {
+            return;
+        }
+
+        await this.#submitFiltersForm(this.currentFiltersForm);
+    }
+
+    async cancelFilters(e) {
+        e.preventDefault();
+
+        this.currentFiltersForm = null;
+
+        await this.#loadContent(this.#resolveIndexUrl());
+    }
+
+    async #clearSearch() {
+        const searchInput = this.modalElements.modalSearch.querySelector('input[name="query"][type="search"]');
+        const searchForm = searchInput?.closest('form') ?? null;
+
+        if (searchForm?.tagName !== 'FORM') {
+            await this.#loadContent(this.#resolveIndexUrl());
+
+            return;
+        }
+
+        searchInput.value = '';
+        searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+
+        await this.#submitSearchForm(searchForm);
     }
 
     #toggleRow(row) {
@@ -150,9 +257,13 @@ const controller_association_list = class extends Controller {
                 this.selection.push(id);
             } else {
                 this.selection = [id];
+                this.selectionLabels.clear();
             }
+
+            this.selectionLabels.set(id, this.#getRowName(row));
         } else {
             this.selection = this.selection.filter((selectedId) => selectedId !== id);
+            this.selectionLabels.delete(id);
         }
 
         this.#refreshSelectionDisplay();
@@ -162,20 +273,21 @@ const controller_association_list = class extends Controller {
         const value = this.#getFieldValue();
 
         this.selection = [];
+        this.selectionLabels.clear();
         if (Array.isArray(value)) {
             this.selection = value.filter((item) => '' !== String(item)).map((item) => String(item));
-
-            return;
-        }
-
-        if (null !== value && '' !== String(value)) {
+        } else if (null !== value && '' !== String(value)) {
             this.selection = [String(value)];
         }
+
+        this.selection.forEach((id) => this.selectionLabels.set(id, this.#getFieldLabel(id)));
     }
 
     #getFieldValue() {
         if (this.fieldTarget.tomselect) {
-            return this.fieldTarget.tomselect.getValue();
+            const value = this.fieldTarget.tomselect.getValue();
+
+            return Array.isArray(value) ? value : this.fieldTarget.multiple ? value.split(',') : value;
         }
 
         if (this.fieldTarget.multiple) {
@@ -183,6 +295,50 @@ const controller_association_list = class extends Controller {
         }
 
         return this.fieldTarget.value;
+    }
+
+    #applySelectionToField() {
+        const selection = this.fieldTarget.hasAttribute('multiple') ? this.selection : this.selection.slice(0, 1);
+
+        if (this.fieldTarget.tomselect) {
+            const instance = this.fieldTarget.tomselect;
+
+            instance.clear(true);
+            selection.forEach((id) => {
+                if (!instance.options[id]) {
+                    instance.addOption({
+                        [instance.settings.valueField]: id,
+                        [instance.settings.labelField]: this.#getSelectionLabel(id),
+                    });
+                }
+
+                instance.addItem(id, true);
+            });
+            instance.refreshItems();
+            this.dispatchNativeChange(this.fieldTarget);
+
+            return;
+        }
+
+        if (this.fieldTarget instanceof HTMLSelectElement) {
+            selection.forEach((id) => {
+                if (!this.fieldTarget.querySelector(`option[value="${CSS.escape(id)}"]`)) {
+                    this.fieldTarget.appendChild(new Option(this.#getSelectionLabel(id), id));
+                }
+            });
+
+            Array.from(this.fieldTarget.options).forEach((option) => {
+                option.selected = selection.includes(String(option.value));
+            });
+
+            this.dispatchNativeChange(this.fieldTarget);
+
+            return;
+        }
+
+        this.fieldTarget.value = this.fieldTarget.hasAttribute('multiple') ? selection.join(',') : selection[0] ?? '';
+
+        this.dispatchNativeChange(this.fieldTarget);
     }
 
     async #loadContent(url) {
@@ -195,18 +351,20 @@ const controller_association_list = class extends Controller {
         const html = await response.text();
         const documentFragment = this.parseHtml(html);
 
-        documentFragment.querySelector('.content-header-title .title').style.display = 'none';
         const title = documentFragment.querySelector('.content-header-title .title')?.innerHTML ?? '';
         const content = documentFragment.querySelector('.content-body');
 
-        this.modalTitleTarget.innerHTML = title;
-        this.modalFooterTarget.innerHTML = this.#buildFooter();
+        this.currentFiltersForm = null;
+        this.modalElements.modalTitle.innerHTML = title;
+        this.modalElements.modalFooter.innerHTML = this.#buildFooter();
+
+        await this.#populateModalControls(documentFragment);
 
         if (null !== content) {
             this.#populateModalBody(content);
         }
 
-        this.modalInstance.show();
+        this.modalInstance?.show();
     }
 
     async #loadBodyOnly(url) {
@@ -217,49 +375,478 @@ const controller_association_list = class extends Controller {
         });
 
         const html = await response.text();
+
+        await this.#populateFromResponse(html);
+    }
+
+    /**
+     * Submit a generic (non-search, non-filter) form inside the modal.
+     */
+    async #submitForm(form) {
+        const method = form.getAttribute('method') || 'get';
+        const query = new URLSearchParams(new FormData(form)).toString();
+        const action = form.getAttribute('action') || this.urlValue || this.fieldTarget.dataset.eaAjaxIndexUrl;
+        const separator = action.includes('?') ? '&' : '?';
+        const url = `${action}${separator}${query}`;
+
+        const response = await fetch(url, {
+            method: method.toUpperCase(),
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+        });
+
+        const html = await response.text();
+
+        await this.#populateFromResponse(html);
+    }
+
+    /**
+     * Submit the search form, merging any currently-active filter params so
+     * search + filters work simultaneously.
+     */
+    async #submitSearchForm(searchForm) {
+        // Do NOT use new FormData(searchForm) — the modal lives inside the outer
+        // <form>, so nested form tags are invalid HTML; the browser flattens them
+        // and inputs may be temporarily disabled by #handleOuterFormSubmit, making
+        // FormData return empty. Read the value directly from the DOM instead.
+        const searchInput = this.modalElements.modalSearch.querySelector('input[name="query"][type="search"]');
+        const baseUrl = new URL(this.#resolveIndexUrl(searchForm), window.location.origin);
+        if (searchInput && '' !== searchInput.value) {
+            baseUrl.searchParams.set('query', searchInput.value);
+        }
+
+        // Merge active filter values so search doesn't wipe out current filters
+        if (this.currentFiltersForm?.tagName === 'FORM') {
+            const filterParams = this.#serializeForm(this.currentFiltersForm, true);
+            filterParams.forEach((value, key) => {
+                baseUrl.searchParams.append(key, value);
+            });
+        }
+
+        const response = await fetch(baseUrl, {
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+        });
+
+        const html = await response.text();
+        await this.#populateFromResponse(html, { preserveFilters: true });
+    }
+
+    /**
+     * Submit the filter form, merging any current search query so filters +
+     * search work simultaneously.
+     */
+    async #submitFiltersForm(filterForm) {
+        const filterParams = this.#serializeForm(filterForm, true);
+        const baseUrl = new URL(this.#resolveIndexUrl(filterForm), window.location.origin);
+
+        // Merge active search query so filters don't wipe out current search
+        const searchInput = this.modalElements.modalSearch.querySelector('input[name="query"][type="search"]');
+        if (searchInput && searchInput.value.trim() !== '') {
+            filterParams.set('query', searchInput.value.trim());
+        }
+
+        filterParams.forEach((value, key) => baseUrl.searchParams.append(key, value));
+
+        const response = await fetch(baseUrl, {
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+        });
+
+        const html = await response.text();
+        await this.#populateFromResponse(html, { preserveFilters: false });
+    }
+
+    /**
+     * Resolve the correct index URL to use as a base for form submissions.
+     */
+    #resolveIndexUrl(form = null) {
+        // Prefer urlValue — it's always the clean canonical index URL.
+        // Fall back to form action but strip volatile params (query, page)
+        // so we never submit against a stale URL.
+        const raw = this.urlValue
+            || form?.getAttribute('action')
+            || this.fieldTarget.dataset.eaAjaxIndexUrl
+            || window.location.href;
+
+        try {
+            const u = new URL(raw, window.location.origin);
+            u.searchParams.delete('query');
+            u.searchParams.delete('page');
+
+            Array.from(u.searchParams.keys())
+                .filter((key) => 'filters' === key || key.startsWith('filters['))
+                .forEach((key) => u.searchParams.delete(key));
+
+            if (this.hasFiltersValue && this.filtersValue) {
+                new URLSearchParams(this.serialize({ filters: this.filtersValue })).forEach((value, key) => {
+                    u.searchParams.append(key, value);
+                });
+            }
+
+            return u.toString();
+        } catch {
+            return raw;
+        }
+    }
+
+    async #populateFromResponse(html, { preserveFilters = false } = {}) {
         const documentFragment = this.parseHtml(html);
+        const title = documentFragment.querySelector('.content-header-title .title')?.innerHTML ?? '';
         const content = documentFragment.querySelector('.content-body');
+
+        const previousFiltersForm = this.currentFiltersForm;
+
+        this.currentFiltersForm = null;
+
+        if ('' !== title) {
+            this.modalElements.modalTitle.innerHTML = title;
+        }
+
+        this.modalElements.modalFooter.innerHTML = this.#buildFooter();
+
+        await this.#populateModalControls(documentFragment);
+
+        if (preserveFilters && previousFiltersForm?.tagName === 'FORM' && this.currentFiltersForm?.tagName !== 'FORM') {
+            this.currentFiltersForm = previousFiltersForm;
+        }
 
         if (null !== content) {
             this.#populateModalBody(content);
         }
     }
 
-    #populateFromResponse(html) {
-        const documentFragment = this.parseHtml(html);
-        const content = documentFragment.querySelector('.content-body');
+    async #populateModalControls(documentFragment) {
+        this.modalElements.modalSearch.innerHTML = '';
 
-        if (null !== content) {
-            this.#populateModalBody(content);
+        if (this.showSearchValue) {
+            const searchInput = documentFragment.querySelector('input[name="query"][type="search"]');
+            const searchForm = searchInput?.closest('form') ?? null;
+
+            if (null !== searchForm) {
+                const clonedSearchForm = searchForm.cloneNode(true);
+
+                clonedSearchForm.removeAttribute('data-turbo');
+                clonedSearchForm.classList.remove('pb-3', 'pb-4', 'mb-3', 'mb-4');
+                clonedSearchForm.style.removeProperty('padding-bottom');
+
+                const searchFormGroup = clonedSearchForm.querySelector('.form-group');
+
+                if (null !== searchFormGroup) {
+                    searchFormGroup.classList.remove('pb-3', 'pb-4', 'mb-3', 'mb-4');
+                    searchFormGroup.style.removeProperty('padding-bottom');
+                }
+
+                clonedSearchForm.removeAttribute('data-turbo-frame');
+                clonedSearchForm.removeAttribute('data-turbo-action');
+
+                const resolvedAction = this.#resolveIndexUrl(searchForm);
+                clonedSearchForm.setAttribute('action', resolvedAction);
+
+                this.#sanitizeForOuterForm(clonedSearchForm);
+
+                this.modalElements.modalSearch.appendChild(clonedSearchForm);
+
+                // The modal lives inside the outer <form>, so nested <form> tags
+                // are invalid HTML — the browser ignores inner forms and the search
+                // input's Enter key submits the OUTER form instead of triggering
+                // modalSubmit. We intercept keydown directly on the cloned input.
+                const clonedInput = clonedSearchForm.querySelector('input[name="query"][type="search"]');
+                if (clonedInput) {
+                    clonedInput.addEventListener('keydown', (e) => {
+                        if (e.key === 'Enter') {
+                            e.preventDefault();
+                            e.stopImmediatePropagation();
+                            this.#submitSearchForm(clonedSearchForm);
+                        }
+                    });
+
+                    // Also wire the submit button if present
+                    const submitBtn = clonedSearchForm.querySelector('button[type="submit"], input[type="submit"]');
+                    if (submitBtn) {
+                        submitBtn.addEventListener('click', (e) => {
+                            e.preventDefault();
+                            e.stopImmediatePropagation();
+                            this.#submitSearchForm(clonedSearchForm);
+                        });
+                    }
+
+                    const resetLink = clonedSearchForm.querySelector('.content-search-reset');
+                    if (resetLink?.tagName === 'A') {
+                        resetLink.href = resolvedAction;
+                    }
+                }
+            }
         }
+
+        if (this.showFilterValue) {
+            const filtersButton = documentFragment.querySelector(
+                '.action-filters-button[data-href], [data-bs-target="#modal-filters"]',
+            );
+
+            if (null !== filtersButton && filtersButton.dataset.href) {
+                await this.#loadFiltersContent(filtersButton.dataset.href);
+            }
+        }
+    }
+
+    async #loadFiltersContent(url) {
+        const response = await fetch(url, {
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+        });
+
+        const html = await response.text();
+        const documentFragment = this.parseHtml(html);
+        const wrapper = document.createElement('div');
+
+        wrapper.classList.add('association-list-filters');
+        wrapper.innerHTML = documentFragment.body.innerHTML;
+
+        const filterForm = wrapper.querySelector('form');
+        if (filterForm?.tagName === 'FORM') {
+            const resolvedAction = this.#resolveIndexUrl(filterForm);
+            filterForm.setAttribute('action', resolvedAction);
+
+            this.#sanitizeForOuterForm(filterForm);
+            this.#initializeFilters(filterForm);
+        }
+
+        this.modalElements.modalSearch.appendChild(wrapper);
+        this.#initializeInsertedEasyAdminContent(wrapper);
+        this.#appendFilterActions(wrapper);
+    }
+
+    /**
+     * Remove HTML5 validation attributes from controls inside the given
+     * subtree so they cannot block submission when the modal is inside
+     * the outer entity form.
+     */
+    #sanitizeForOuterForm(root) {
+        if (!root) {
+            return;
+        }
+
+        if (root?.tagName === 'FORM') {
+            root.setAttribute('novalidate', 'novalidate');
+        }
+
+        const attrs = ['required', 'pattern', 'min', 'max', 'minlength', 'maxlength', 'step'];
+
+        root.querySelectorAll('input, select, textarea').forEach((el) => {
+            attrs.forEach((attr) => el.removeAttribute(attr));
+            // Drop any explicit `form="…"` references that could re-associate
+            // these inputs with another form by id.
+            el.removeAttribute('form');
+            // Mark them so the outer-form submit handler can disable them
+            // temporarily and exclude them from outer-form submissions.
+            el.setAttribute('data-association-list-input', '');
+        });
+    }
+
+    /**
+     * On outer form submit, temporarily disable every input that lives
+     * inside our modal so they aren't submitted with the outer entity
+     * form and don't trigger HTML5 validation.
+     */
+    #handleOuterFormSubmit() {
+        if (!this.modalElements.modal) {
+            return;
+        }
+
+        const inputs = this.modalElements.modal.querySelectorAll('input, select, textarea, button');
+        this.disabledForOuterSubmit = [];
+
+        inputs.forEach((el) => {
+            if (!el.disabled) {
+                el.disabled = true;
+                this.disabledForOuterSubmit.push(el);
+            }
+        });
+
+        // Re-enable after the submit cycle (covers both sync and async submits).
+        const restore = () => {
+            if (!Array.isArray(this.disabledForOuterSubmit)) {
+                return;
+            }
+            this.disabledForOuterSubmit.forEach((el) => { el.disabled = false; });
+            this.disabledForOuterSubmit = null;
+        };
+
+        // Microtask + small timeout to be safe across Turbo and native submits.
+        Promise.resolve().then(restore);
+        setTimeout(restore, 0);
+    }
+
+    /**
+     * Belt-and-suspenders: even if some controls aren't disabled in time,
+     * scrub any entries that came from inside the modal out of the FormData
+     * that's about to be sent.
+     */
+    #handleOuterFormData(e) {
+        if (!this.modalElements.modal || !e.formData) {
+            return;
+        }
+
+        const modalInputNames = new Set();
+        this.modalElements.modal.querySelectorAll('input[name], select[name], textarea[name]').forEach((el) => {
+            modalInputNames.add(el.name);
+        });
+
+        modalInputNames.forEach((name) => {
+            // Remove every entry with this name that originated from the modal.
+            // We can't tell per-entry origin, but since these names don't exist
+            // on the outer entity form (different namespaces like `filters[…]`
+            // or `query`), this is safe.
+            e.formData.delete(name);
+        });
+    }
+
+    #serializeForm(form, activeFiltersOnly = false) {
+        const params = new URLSearchParams();
+        form.querySelectorAll('input, select, textarea').forEach((el) => {
+            if (!el.name || el.disabled) return;
+            if ((el.type === 'checkbox' || el.type === 'radio') && !el.checked) return;
+            if (activeFiltersOnly) {
+                const filterField = el.closest('.filter-field');
+                if (!filterField || !filterField.querySelector('.filter-checkbox')?.checked) return;
+            }
+
+            if (el.tagName === 'SELECT') {
+                Array.from(el.selectedOptions).forEach(opt => params.append(el.name, opt.value));
+            } else {
+                params.append(el.name, el.value);
+            }
+        });
+        return params;
+    }
+
+    #appendFilterActions(filtersContainer) {
+        const form = filtersContainer.querySelector('form');
+
+        this.currentFiltersForm = form?.tagName === 'FORM' ? form : null;
+
+        const actions = document.createElement('div');
+
+        actions.className = 'association-list-filters__actions d-flex justify-content-end gap-2';
+        actions.innerHTML = `
+                <button class="btn btn-secondary btn-sm" type="button" formnovalidate formtarget="_self"
+                data-action="click->iamczech--easyadmin-fields-bundle--association-list#cancelFilters">
+                <span class="icon btn-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512" fill="currentColor"><path d="M342.6 150.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L192 210.7 86.6 105.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L146.7 256 41.4 361.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192 301.3 297.4 406.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L237.3 256 342.6 150.6z"></path></svg>
+                </span>
+                <span class="btn-label">Zrušit</span>
+            </button>
+            <button class="btn btn-primary btn-sm" type="button" formnovalidate formtarget="_self"
+                data-action="click->iamczech--easyadmin-fields-bundle--association-list#submitFilters">
+                <span class="icon btn-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512" fill="currentColor"><path d="M438.6 105.4c12.5 12.5 12.5 32.8 0 45.3l-256 256c-12.5 12.5-32.8 12.5-45.3 0l-128-128c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0L160 338.7 393.4 105.4c12.5-12.5 32.8-12.5 45.3 0z"></path></svg>
+                </span>
+                <span class="btn-label">Aplikovat</span>
+            </button>
+        `;
+
+        filtersContainer.appendChild(actions);
+    }
+
+    #initializeInsertedEasyAdminContent(container) {
+        this.modalWindow.document.dispatchEvent(new this.modalWindow.CustomEvent('ea.collection.item-added', {
+            detail: {
+                newElement: container,
+            },
+        }));
+
+        container.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((element) => {
+            this.modalWindow.bootstrap.Tooltip.getOrCreateInstance(element);
+        });
+    }
+
+    #initializeFilters(filterForm) {
+        filterForm.querySelectorAll('.filter-checkbox').forEach((checkbox) => {
+            checkbox.addEventListener('change', () => {
+                const toggle = checkbox.nextElementSibling;
+                if (toggle?.nodeType !== 1) {
+                    return;
+                }
+
+                const expanded = 'true' === toggle.getAttribute('aria-expanded');
+                if (checkbox.checked !== expanded) {
+                    toggle.click();
+                }
+            });
+        });
+
+        filterForm.addEventListener('change', (event) => {
+            const target = event.target;
+            if (target?.nodeType !== 1 || target.classList.contains('filter-checkbox')) {
+                return;
+            }
+
+            const checkbox = target.closest('.filter-field')?.querySelector('.filter-checkbox');
+            if (checkbox?.tagName === 'INPUT') {
+                checkbox.checked = true;
+            }
+        });
     }
 
     #populateModalBody(content) {
         const html = content.cloneNode(true);
 
-        if (!this.showFilterValue) {
-            html.querySelector('.datagrid-filters')?.remove();
-        }
-
-        if (!this.showSearchValue) {
-            html.querySelector('.datagrid-search')?.remove();
-        }
-
-        html.querySelector('.form-batch-checkbox-all')?.remove();
+        html.querySelector('.datagrid-filters')?.remove();
+        html.querySelector('.datagrid-search')?.remove();
+        html.querySelector('.form-batch-checkbox-all')?.closest('th')?.remove();
+        html.querySelectorAll('.form-batch-checkbox').forEach((checkbox) => {
+            checkbox.closest('td')?.remove();
+        });
         html.querySelectorAll('.batch-actions-selector').forEach((element) => {
             element.remove();
         });
+        const firstHeaderCell = html.querySelector('thead tr th:first-child');
+        if (null !== firstHeaderCell && !firstHeaderCell.hasAttribute('data-column')) {
+            firstHeaderCell.remove();
+        }
+
         html.querySelectorAll('.global-actions a').forEach((element) => {
             element.remove();
         });
+        this.#applyListColumns(html);
         this.#addSelectors(html);
-        this.modalBodyTarget.innerHTML = '';
-        this.modalBodyTarget.appendChild(html);
+        this.modalElements.modalBody.innerHTML = '';
+        this.modalElements.modalBody.appendChild(html);
         this.#refreshSelectionDisplay();
     }
 
+    #applyListColumns(container) {
+        if (this.listColumnsValue.length === 0) {
+            return;
+        }
+
+        const visibleColumns = new Set(this.listColumnsValue);
+        container.querySelectorAll('.datagrid thead tr, .datagrid tbody tr[data-id]').forEach((row) => {
+            const cells = Array.from(row.children).filter((cell) => cell.hasAttribute('data-column'));
+            const actionsCell = row.lastElementChild;
+
+            cells.forEach((cell) => {
+                if (!visibleColumns.has(cell.dataset.column)) {
+                    cell.classList.add('d-none');
+                }
+            });
+
+            this.listColumnsValue.forEach((column) => {
+                const cell = cells.find((item) => item.dataset.column === column);
+                if (cell) {
+                    row.insertBefore(cell, actionsCell?.hasAttribute('data-column') ? null : actionsCell);
+                }
+            });
+        });
+    }
+
     #addSelectors(container) {
-        const rows = container.querySelectorAll('tr');
+        const rows = container.querySelectorAll('tbody tr[data-id]');
 
         rows.forEach((row) => {
             const actionsCell = row.querySelector('.actions');
@@ -280,7 +867,7 @@ const controller_association_list = class extends Controller {
     }
 
     #refreshSelectionDisplay() {
-        const rows = this.modalBodyTarget.querySelectorAll('tr[data-id]');
+        const rows = this.modalElements.modalBody.querySelectorAll('tr[data-id]');
 
         rows.forEach((row) => {
             row.classList.remove(this.selectionClassValue);
@@ -292,7 +879,7 @@ const controller_association_list = class extends Controller {
         });
 
         this.selection.forEach((id) => {
-            const row = this.modalBodyTarget.querySelector(`[data-id="${id}"]`);
+            const row = this.modalElements.modalBody.querySelector(`[data-id="${CSS.escape(String(id))}"]`);
 
             if (null === row) {
                 return;
@@ -308,18 +895,24 @@ const controller_association_list = class extends Controller {
     }
 
     #getRowName(row) {
-        if (null === row) {
+        if (null === row || undefined === row) {
             return '';
         }
 
-        const columns = this.columnsValue?.columns;
+        const label = row.dataset.label?.trim();
+        if (label) {
+            return label;
+        }
 
+        const columns = this.columnsValue?.columns;
         if (Array.isArray(columns)) {
             const values = [];
             const separator = this.columnsValue?.separator ?? ' - ';
 
-            columns.forEach((columnIndex) => {
-                const cell = row.querySelector(`td:nth-child(${columnIndex})`);
+            columns.forEach((column) => {
+                const cell = typeof column === 'string'
+                    ? row.querySelector(`td[data-column="${CSS.escape(column)}"]`)
+                    : row.querySelector(`td:nth-child(${column})`);
                 const value = cell?.textContent?.trim();
 
                 if (value) {
@@ -330,41 +923,23 @@ const controller_association_list = class extends Controller {
             return values.join(separator);
         }
 
-        return row.querySelector('td:first-child')?.textContent?.trim() ?? '';
+        return row.querySelector('td[data-column]')?.textContent?.trim() ?? '';
     }
 
-    applySelectedValue(id, text) {
-        if ('ea-autocomplete' === this.fieldTarget.dataset.eaWidget && this.fieldTarget.tomselect) {
+    #getFieldLabel(id) {
+        if (this.fieldTarget.tomselect) {
             const instance = this.fieldTarget.tomselect;
 
-            instance.addOption({
-                [instance.settings.valueField]: id,
-                [instance.settings.labelField]: text || `#${id}`,
-            });
-            instance.refreshOptions(false);
-            instance.addItem(id);
-            instance.refreshItems();
-
-            return;
+            return instance.options[id]?.[instance.settings.labelField] ?? `#${id}`;
         }
 
-        if ('select2' === this.fieldTarget.dataset.widget) {
-            const optionExists = this.fieldTarget.querySelector(`option[value="${CSS.escape(String(id))}"]`);
+        return this.fieldTarget.querySelector(`option[value="${CSS.escape(id)}"]`)?.textContent?.trim() ?? `#${id}`;
+    }
 
-            if (null === optionExists) {
-                const option = new Option(text, id, true, true);
-                this.fieldTarget.appendChild(option);
-            }
+    #getSelectionLabel(id) {
+        const row = this.modalElements.modalBody.querySelector(`[data-id="${CSS.escape(id)}"]`);
 
-            this.dispatchNativeChange(this.fieldTarget);
-
-            return;
-        }
-
-        const option = this.fieldTarget.querySelector(`option[value="${CSS.escape(String(id))}"]`);
-        if (null !== option) {
-            option.selected = true;
-        }
+        return this.#getRowName(row) || this.selectionLabels.get(id) || this.#getFieldLabel(id);
     }
 
     dispatchNativeChange(element) {
@@ -441,7 +1016,7 @@ const controller_association_list = class extends Controller {
 
         return pairs.join('&');
     }
-}
+};
 
 export {
     controller_association_list as default

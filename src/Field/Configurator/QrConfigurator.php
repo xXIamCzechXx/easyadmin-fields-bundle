@@ -13,7 +13,6 @@ use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\PngWriter;
 use Iamczech\EasyAdminFieldsBundle\Field\QrField;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use function Symfony\Component\Translation\t;
 
 /**
  * @author Ing. Dominik Mach <xXIamCzechXx@gmail.com>
@@ -57,6 +56,7 @@ final class QrConfigurator implements FieldConfiguratorInterface
             QrField::OPTION_QR => $qr,
             QrField::OPTION_URL => $url,
             QrField::OPTION_TARGET => $field->getCustomOption(QrField::OPTION_TARGET),
+            QrField::OPTION_COPY => $field->getCustomOption(QrField::OPTION_COPY),
         ]);
     }
 

@@ -3,7 +3,6 @@
 namespace Iamczech\EasyAdminFieldsBundle\Field;
 
 use EasyCorp\Bundle\EasyAdminBundle\Contracts\Field\FieldInterface;
-use EasyCorp\Bundle\EasyAdminBundle\Field\AssociationField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\CollectionField;
 
 /**
@@ -33,6 +32,7 @@ final class CollectionExtendField
             ->setFormTypeOptions([
                 'row_attr' => array_merge($fieldDto->getFormTypeOption('row_attr') ?? [], [
                     'data-controller' => 'iamczech--easyadmin-fields-bundle--switchable',
+                    'style' => 'position: relative;'
                 ])
             ]);
     }

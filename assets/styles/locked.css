@@ -6,12 +6,21 @@
 }
 
 .iamczech--locked-button {
-    block-size: 30px;
+    align-self: stretch;
+    justify-content: center;
+    min-block-size: 0;
     border: 1px solid rgba(50, 50, 50, 0.3);
-    padding: 3px 10px 5px;
+    border-left: 0;
+    padding: 0 10px;
+    border-bottom-left-radius: 0;
+    border-top-left-radius: 0;
+}
+
+.iamczech--locked-button:not(:last-child) {
+    border-radius: 0;
 }
 
 .iamczech--locked-button:hover {
-    border: solid 1px rgba(50, 50, 50, 0.4) !important;
+    border-color: rgba(50, 50, 50, 0.4) !important;
     background: rgba(200, 200, 200, 0.1) !important;
 }

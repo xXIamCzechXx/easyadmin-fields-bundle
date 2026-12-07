@@ -1,5 +1,39 @@
 {% extends '@EasyAdmin/crud/form_theme.html.twig' %}
 
+{% block link_widget %}
+    <div class="input-group iamczech--link-group">
+        {{ block('form_widget_simple') }}
+        {% if iamczech_link_copy %}
+            <button
+                type="button"
+                class="btn btn-secondary rounded-0 m-0 h-auto"
+                title="Kopírovat"
+                onclick="
+                    const input = this.closest('.input-group').querySelector('input');
+                    if (!input) {
+                        return;
+                    }
+                    navigator.clipboard.writeText(input.value);
+                    const originalHtml = this.innerHTML;
+                    this.innerHTML = '<span class=&quot;icon&quot;><i class=&quot;fa-solid fa-check&quot;></i></span>';
+                    setTimeout(() => {
+                        this.innerHTML = originalHtml;
+                    }, 1200);
+                "
+            >
+                <span class="icon">
+                    <i class="fa-regular fa-copy"></i>
+                </span>
+            </button>
+        {% endif %}
+        <a href="{{ iamczech_link_url }}" class="btn iamczech--link-button" title="Otevřít" target="{{ iamczech_link_target }}">
+            <span class="icon">
+                <i class="fa-solid fa-arrow-up-right-from-square"></i>
+            </span>
+        </a>
+    </div>
+{% endblock link_widget %}
+
 {% block choice_widget_collapsed %}
     {% if form.vars.attr['url'] is defined and form.vars.value is not empty and form.vars.value is same as(form.vars.value|ea_as_string) %}
         {% set url = form.vars.attr['url']
@@ -18,6 +52,8 @@
                                 fa-solid fa-eye
                             {% elseif form.vars.attr['crudAction'] == 'edit' %}
                                 fa fa-pencil
+                            {% elseif form.vars.attr['crudAction'] == 'index' %}
+                                fa-solid fa-list
                             {% else %}
                                 fa-solid fa-xmark
                             {% endif %}

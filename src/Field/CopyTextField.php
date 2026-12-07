@@ -16,20 +16,22 @@ class CopyTextField implements FieldInterface
 
     public const OPTION_TARGET_FIELD_NAME = 'targetFieldName';
     public const OPTION_COPY_BUTTON_LABEL = 'copyButtonLabel';
+    public const OPTION_COPY_TO_CLIPBOARD = 'copyToClipboard';
 
     public static function new(string $propertyName, TranslatableInterface|string|bool|null $label = null): self
     {
         return (new self())
             ->setProperty($propertyName)
             ->setLabel($label)
-            ->setTemplatePath('admin/field/name.html.twig')
+            ->setTemplatePath('@EasyAdminFields/field/name.html.twig')
             ->setFormType(CopyTextType::class)
             ->addFormTheme('@EasyAdminFields/theme/copy.html.twig')
             ->addCssClass('field-text')
             ->addCssFiles('@iamczech/easyadmin-fields/styles/copy.css')
             ->setDefaultColumns('col-md-6 col-xxl-5')
             ->setCustomOption(self::OPTION_TARGET_FIELD_NAME, null)
-            ->setCustomOption(self::OPTION_COPY_BUTTON_LABEL, null);
+            ->setCustomOption(self::OPTION_COPY_BUTTON_LABEL, null)
+            ->setCustomOption(self::OPTION_COPY_TO_CLIPBOARD, false);
     }
 
     /**
@@ -45,6 +47,13 @@ class CopyTextField implements FieldInterface
     public function setCopyButtonLabel(string|TranslatableInterface $message): self
     {
         $this->setCustomOption(self::OPTION_COPY_BUTTON_LABEL, $message);
+
+        return $this;
+    }
+
+    public function copyToClipboard(bool $copy = true): self
+    {
+        $this->setCustomOption(self::OPTION_COPY_TO_CLIPBOARD, $copy);
 
         return $this;
     }

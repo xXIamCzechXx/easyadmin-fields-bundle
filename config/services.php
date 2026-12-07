@@ -6,12 +6,17 @@ use EasyCorp\Bundle\EasyAdminBundle\Asset\AssetPackage;
 use Iamczech\EasyAdminFieldsBundle\Field\Configurator\AssociationConfigurator;
 use Iamczech\EasyAdminFieldsBundle\Field\Configurator\CollectionExtendFieldConfigurator;
 use Iamczech\EasyAdminFieldsBundle\Field\Configurator\CopyTextConfigurator;
+use Iamczech\EasyAdminFieldsBundle\Field\Configurator\DateTimeConfigurator;
 use Iamczech\EasyAdminFieldsBundle\Field\Configurator\EmbedConfigurator;
 use Iamczech\EasyAdminFieldsBundle\Field\Configurator\LockedTextConfigurator;
+use Iamczech\EasyAdminFieldsBundle\Field\Configurator\LinkConfigurator;
 use Iamczech\EasyAdminFieldsBundle\Field\Configurator\QrConfigurator;
 use Iamczech\EasyAdminFieldsBundle\Form\EventListener\DependentAutocompleteSubscriber;
 use Iamczech\EasyAdminFieldsBundle\Form\Extension\EntityTypeExtension;
+use Iamczech\EasyAdminFieldsBundle\Form\Transformer\DurationTransformer;
+use Iamczech\EasyAdminFieldsBundle\Form\Type\DurationType;
 use Iamczech\EasyAdminFieldsBundle\Service\TreeConfigurator;
+use Iamczech\EasyAdminFieldsBundle\Twig\DurationExtension;
 
 /**
  * @author Ing. Dominik Mach <xXIamCzechXx@gmail.com>
@@ -40,6 +45,10 @@ return static function (ContainerConfigurator $container)
         ->autowire()
         ->autoconfigure()
 
+    ->set(LinkConfigurator::class)
+        ->autowire()
+        ->autoconfigure()
+
     ->set(QrConfigurator::class)
         ->autowire()
         ->autoconfigure()
@@ -56,11 +65,26 @@ return static function (ContainerConfigurator $container)
         ->autowire()
         ->autoconfigure()
 
+    ->set(DateTimeConfigurator::class)
+        ->autowire()
+        ->autoconfigure()
+
     ->set(DependentAutocompleteSubscriber::class)
         ->autowire()
         ->autoconfigure()
 
     ->set(EntityTypeExtension::class)
         ->autowire()
-        ->autoconfigure();
+        ->autoconfigure()
+
+    ->set(DurationTransformer::class)
+        ->autowire()
+        ->autoconfigure()
+
+    ->set(DurationType::class)
+        ->autowire()
+        ->autoconfigure()
+
+    ->set(DurationExtension::class)
+        ->tag('twig.extension');
 };

@@ -11,6 +11,7 @@ const controller_tree = class extends Controller {
      */
     connect() {
         this.initTree(this.element);
+        this.initToogleSwitch();
 
         this.element.querySelectorAll('ul').forEach((ul) => {
             this.initTree(ul); // recursive init trees of all existing <ul>
@@ -39,8 +40,41 @@ const controller_tree = class extends Controller {
         })
     }
 
+    initToogleSwitch() {
+        // EasyAdmin handles .ea-switch natively; only bind legacy Bootstrap switches.
+        this.element.querySelectorAll('.field-boolean .form-switch input[type="checkbox"][data-toggle-url]').forEach((input) => {
+            input.addEventListener('change', () => {
+                const newValue = input.checked;
+                const toggleUrl = `${input.getAttribute('data-toggle-url')}&newValue=${newValue.toString()}`;
+
+                fetch(toggleUrl, {
+                    method: 'PATCH',
+                    // the XMLHttpRequest header is needed to keep compatibility with the previous code, which didn't use the Fetch API
+                    headers: {'X-Requested-With': 'XMLHttpRequest'},
+                }).then((response) => {
+                    if (!response.ok) {
+                        this.#disableSwitch(input);
+                    }
+
+                    return response.text();
+                })
+                .then(() => {
+                    /* do nothing else when the toggle request is successful */
+                })
+                .catch(() => this.#disableSwitch(input));
+            });
+        });
+    }
+
+    // used in case of error, to restore the original toggle field value and disable it
+    #disableSwitch(input) {
+        input.checked = !input.checked;
+        input.disabled = true;
+        input.closest('.form-switch').classList.add('disabled');
+    }
+
     onEnd(e) {
-        fetch(`/_easyadmin-fields-bundle/tree/reorder`, {
+        fetch('/_easyadmin-fields-bundle/tree/reorder', {
             method: 'POST',
             headers: {'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
             body: JSON.stringify({

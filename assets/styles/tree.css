@@ -1,61 +1,109 @@
-/* === Tree hierarchy (EasyAdmin custom tree) === */
 .easyadmintree_tree_field-container {
     background-color: #f8f9fa;
     border: 1px solid #dee2e6;
     border-radius: 0.5rem;
-    padding: 15px 20px;
+    padding: 12px 16px;
     max-height: 500px;
     overflow-y: auto;
-    overflow-x: hidden;
+    overflow-x: auto;
 }
 
-/* Ul wrapper */
 .easyadmintree_tree_field,
 .easyadmintree_tree {
+    --easyadmintree-actions-width: 24px;
     list-style-type: none;
     padding: 0;
     margin: 0;
 }
 
-/* Each tree row */
 .easyadmintree_tree_field-item,
 .easyadmintree_tree-item {
-    margin-top: 6px;
+    margin-top: 4px;
     padding-left: 20px;
     border-left: 2px solid rgba(180, 180, 180, 0.3);
 }
 
-/* Label of a row */
 .easyadmintree_tree_field-item-label,
 .easyadmintree_tree-item-label {
-    display: flex;
+    display: grid;
+    grid-template-columns: 1.25rem minmax(0, 1fr) var(--easyadmintree-actions-width);
     align-items: center;
-    justify-content: space-between;
-    flex-wrap: nowrap;
-    padding: 6px 12px;
+    column-gap: 20px;
+    padding: 5px 8px;
     background-color: rgba(200, 200, 200, 0.1);
     border: 1px solid rgba(180, 180, 180, 0.2);
     border-radius: 0.375rem;
     color: #888;
-    transition: all 0.15s ease-in-out;
+    transition: background-color 0.15s ease-in-out, border-color 0.15s ease-in-out;
     box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
     text-align: left;
-    gap: 10px;
 }
 
-/* Hover efect */
 .easyadmintree_tree_field-item-label:hover,
 .easyadmintree_tree-item-label:hover {
     background-color: rgba(255, 255, 255, 0.1);
     border-color: rgba(200, 200, 200, 0.2);
 }
 
-.easyadmintree_tree-item-title {
-    background: rgba(200, 200, 200, 0.2);
-    pointer-events: none;
+.easyadmintree_tree-item-fields,
+.easyadmintree_tree-item-details {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    min-width: 0;
+    font-size: 0.875rem;
 }
 
-/* Left section (drag handle + name) */
+.easyadmintree_tree-item-name {
+    flex: 1 1 12rem;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.easyadmintree_tree-item-field {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+
+.easyadmintree_tree-item-field-caption {
+    color: var(--text-secondary-color, #6c757d);
+    font-weight: 600;
+}
+
+.easyadmintree_tree-item-field > .badge-secondary {
+    min-inline-size: calc(3ch + 2 * var(--bs-badge-padding-x));
+}
+
+.easyadmintree_tree-item-fields .field-boolean .form-switch {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: auto;
+    margin: 0;
+    padding-left: 0;
+}
+
+.easyadmintree_tree-item-fields .field-boolean .form-check-input {
+    float: none;
+    margin-left: 0;
+    margin-top: 0;
+}
+
+.easyadmintree_tree-item-fields .field-boolean .form-check-label {
+    margin: 0;
+}
+
+.easyadmintree_tree-item-fields .field-boolean .ea-switch {
+    display: flex;
+}
+
 .easyadmintree_tree-item-label-left {
     display: flex;
     align-items: center;
@@ -67,14 +115,18 @@
     white-space: nowrap;
 }
 
-/* Right section (actions) */
 .easyadmintree_tree-item-actions {
     display: flex;
-    gap: 6px;
     align-items: center;
     justify-content: flex-end;
-    margin-left: auto;
-    flex-shrink: 0;
+    gap: 4px;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+
+.easyadmintree_tree-item-actions .btn,
+.easyadmintree_tree-item-actions .dropdown-toggle {
+    flex: 0 0 auto;
 }
 
 .easyadmintree_tree-item-action {
@@ -88,16 +140,59 @@
     color: #0a58ca;
 }
 
+.easyadmintree_tree-item-label--blue {
+    background-color: rgba(13, 110, 253, 0.12);
+    border-color: rgba(13, 110, 253, 0.24);
+    color: #084298;
+}
+
+.easyadmintree_tree-item-label--blue:hover {
+    background-color: rgba(13, 110, 253, 0.18);
+    border-color: rgba(13, 110, 253, 0.32);
+}
+
+.easyadmintree_tree-item-label--green {
+    background-color: rgba(25, 135, 84, 0.12);
+    border-color: rgba(25, 135, 84, 0.24);
+    color: #0f5132;
+}
+
+.easyadmintree_tree-item-label--green:hover {
+    background-color: rgba(25, 135, 84, 0.18);
+    border-color: rgba(25, 135, 84, 0.32);
+}
+
+.easyadmintree_tree-item-label--red {
+    background-color: rgba(220, 53, 69, 0.12);
+    border-color: rgba(220, 53, 69, 0.24);
+    color: #842029;
+}
+
+.easyadmintree_tree-item-label--red:hover {
+    background-color: rgba(220, 53, 69, 0.18);
+    border-color: rgba(220, 53, 69, 0.32);
+}
+
+.easyadmintree_tree-item-label--yellow {
+    background-color: rgba(255, 193, 7, 0.18);
+    border-color: rgba(255, 193, 7, 0.32);
+    color: #664d03;
+}
+
+.easyadmintree_tree-item-label--yellow:hover {
+    background-color: rgba(255, 193, 7, 0.24);
+    border-color: rgba(255, 193, 7, 0.4);
+}
+
 /* Active row */
-.easyadmintree_tree_field-item--active .easyadmintree_tree_field-item-label,
-.easyadmintree_tree-item--active .easyadmintree_tree-item-label {
+.easyadmintree_tree_field-item--active > .easyadmintree_tree_field-item-label,
+.easyadmintree_tree-item--active > .easyadmintree_tree-item-label {
     background-color: #dbeafe;
     border-color: #3b82f6;
     color: #0a58ca;
     font-weight: 500;
 }
 
-/* Icons / collapse */
 .easyadmintree_tree-item-label i {
     color: #6c757d;
     margin-right: 6px;
@@ -107,40 +202,34 @@
     color: #f0ad4e;
 }
 
-/* Drag handle */
 .drag-handle {
     cursor: grab;
     color: #9ca3af;
     font-size: 0.95rem;
+    line-height: 1;
+    text-align: center;
 }
+
 .drag-handle:hover {
     color: #2563eb;
 }
 
-/* === Responsivita === */
 @media (max-width: 768px) {
     .easyadmintree_tree-item-label {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 8px;
+        grid-template-columns: 1.25rem minmax(0, 1fr);
+        min-width: 0;
+    }
+
+    .easyadmintree_tree-item-name {
+        white-space: normal;
+        overflow-wrap: anywhere;
     }
 
     .easyadmintree_tree-item-actions {
+        grid-column: 1 / -1;
         width: 100%;
         justify-content: flex-start;
-        margin-left: 0;
         border-top: 1px solid #e5e7eb;
         padding-top: 6px;
-    }
-
-    .easyadmintree_tree-item-label-left {
-        width: 100%;
-        white-space: normal;
-    }
-
-    .easyadmintree_tree-item span[data-column] {
-        min-width: unset !important;
-        width: 100%;
-        word-wrap: break-word;
     }
 }

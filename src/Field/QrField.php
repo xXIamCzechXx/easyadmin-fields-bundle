@@ -7,7 +7,6 @@ use EasyCorp\Bundle\EasyAdminBundle\Field\FieldTrait;
 use Endroid\QrCode\Label\Font\Font;
 use Endroid\QrCode\Label\LabelInterface;
 use Endroid\QrCode\Logo\LogoInterface;
-use Endroid\QrCode\QrCode;
 use Endroid\QrCode\QrCodeInterface;
 use Iamczech\EasyAdminFieldsBundle\Form\Type\QrType;
 use Symfony\Contracts\Translation\TranslatableInterface;
@@ -28,6 +27,7 @@ class QrField implements FieldInterface
     public const OPTION_FONT = 'iamczech_qr_font';
     public const OPTION_SIZE = 'iamczech_qr_size';
     public const OPTION_TARGET = 'iamczech_qr_target';
+    public const OPTION_COPY = 'iamczech_qr_copy';
 
     public static function new(string $propertyName, TranslatableInterface|string|bool|null $label = null): self
     {
@@ -54,7 +54,8 @@ class QrField implements FieldInterface
             ->setCustomOption(self::OPTION_LABEL, null)
             ->setCustomOption(self::OPTION_FONT, null)
             ->setCustomOption(self::OPTION_SIZE, 120)
-            ->setCustomOption(self::OPTION_TARGET, '_blank');
+            ->setCustomOption(self::OPTION_TARGET, '_blank')
+            ->setCustomOption(self::OPTION_COPY, false);
     }
 
     public function setQrProperty(?string $property): self
@@ -109,6 +110,13 @@ class QrField implements FieldInterface
     public function setTarget(?string $target): self
     {
         $this->setCustomOption(self::OPTION_TARGET, $target);
+
+        return $this;
+    }
+
+    public function copyToClipboard(?bool $copy = true): self
+    {
+        $this->setCustomOption(self::OPTION_COPY, $copy);
 
         return $this;
     }

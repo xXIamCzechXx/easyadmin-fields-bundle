@@ -22,12 +22,15 @@ final class CopyTextType extends AbstractType
     {
         $resolver
             ->setRequired(['target'])
-            ->setAllowedTypes('target', ['string']);
+            ->setDefaults(['copy_to_clipboard' => false])
+            ->setAllowedTypes('target', ['string'])
+            ->setAllowedTypes('copy_to_clipboard', 'bool');
     }
 
     public function buildView(FormView $view, FormInterface $form, array $options): void
     {
         $view->vars['target'] = $options['target'];
+        $view->vars['copy_to_clipboard'] = $options['copy_to_clipboard'];
     }
 
     public function getParent(): string

@@ -1,0 +1,40 @@
+{# @var ea \EasyCorp\Bundle\EasyAdminBundle\Context\AdminContext #}
+{# @var field \EasyCorp\Bundle\EasyAdminBundle\Dto\FieldDto #}
+{# @var entity \EasyCorp\Bundle\EasyAdminBundle\Dto\EntityDto #}
+
+{# @author Ing. Dominik Mach <xXIamCzechXx@gmail.com> #}
+{% block duration_widget %}
+    {% set attr = attr|merge({
+        'data-iamczech--easyadmin-fields-bundle--duration-target': 'input',
+        'data-iamczech--easyadmin-fields-bundle--duration-step-value': duration_step,
+    }) %}
+
+    <div
+        class="duration-spinner"
+        {{ stimulus_controller('iamczech/easyadmin-fields-bundle/duration') }}
+    >
+        {{ block('form_widget_simple') }}
+
+        <div class="duration-spinner__buttons">
+            <button
+                type="button"
+                class="duration-spinner__button duration-spinner__button--up"
+                {{ stimulus_action('click->iamczech/easyadmin-fields-bundle/duration', 'increment') }}
+                aria-label="⬆"
+                tabindex="-1"
+            >
+                <i class="fa-solid fa-caret-up" aria-hidden="true"></i>
+            </button>
+
+            <button
+                type="button"
+                class="duration-spinner__button duration-spinner__button--down"
+                {{ stimulus_action('click->iamczech/easyadmin-fields-bundle/duration', 'decrement') }}
+                aria-label="⬇"
+                tabindex="-1"
+            >
+                <i class="fa-solid fa-caret-down" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+{% endblock %}

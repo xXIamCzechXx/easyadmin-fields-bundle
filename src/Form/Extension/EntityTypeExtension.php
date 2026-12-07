@@ -31,6 +31,7 @@ class EntityTypeExtension extends AbstractTypeExtension
             AssociationExtendedField::OPTION_LIST_SHOW_SEARCH => false,
             AssociationExtendedField::OPTION_LIST_FILTERS => null,
             AssociationExtendedField::OPTION_LIST_DISPLAY_COLUMNS => null,
+            AssociationExtendedField::OPTION_LIST_COLUMNS => [],
         ]);
     }
 
@@ -48,8 +49,6 @@ class EntityTypeExtension extends AbstractTypeExtension
                 ->generateUrl();
             $view->vars['attr']['data-ea-ajax-new-endpoint-url'] = $ajaxEndpointUrl;
         }
-
-        // dump($options[AssociationField::OPTION_LIST_SELECTOR]); exit;
 
         if (isset($options[AssociationExtendedField::OPTION_LIST_SELECTOR]) && $options[AssociationExtendedField::OPTION_LIST_SELECTOR] && !empty($options[AssociationExtendedField::OPTION_EMBEDDED_CRUD_FORM_CONTROLLER])) {
             $ajaxEndpointUrl = $this->adminUrlGenerator

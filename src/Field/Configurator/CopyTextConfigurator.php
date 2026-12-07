@@ -23,11 +23,20 @@ final class CopyTextConfigurator implements FieldConfiguratorInterface
     public function configure(FieldDto $field, EntityDto $entityDto, AdminContext $context): void
     {
         $targetFieldNames = (array) $field->getCustomOption(CopyTextField::OPTION_TARGET_FIELD_NAME);
-        if ([] === $targetFieldNames) {
-            throw new \RuntimeException(sprintf('The "%s" field must define the name(s) of the field(s) whose contents are used for the slug using the "setTargetFieldName()" method.', $field->getProperty()));
+        $copyToClipboard = $field->getCustomOption(CopyTextField::OPTION_COPY_TO_CLIPBOARD);
+        if (!$copyToClipboard && [] === $targetFieldNames) {
+            throw new \RuntimeException(sprintf('The "%s" field must define source fields using "setTargetFieldName()" or enable "copyToClipboard()".', $field->getProperty()));
         }
 
         $field->setFormTypeOption('target', implode('|', $targetFieldNames));
+        $field->setFormTypeOption('copy_to_clipboard', $copyToClipboard);
+
+        if ($copyToClipboard) {
+            $field->setFormTypeOption('mapped', false);
+            $field->setFormTypeOptionIfNotSet('data', $field->getValue());
+            $field->setFormTypeOptionIfNotSet('attr.readonly', true);
+            $field->setFormTypeOption('required', false);
+        }
 
         if (null !== $copyLabel = $field->getCustomOption(CopyTextField::OPTION_COPY_BUTTON_LABEL)) {
             if (!$copyLabel instanceof TranslatableInterface) {

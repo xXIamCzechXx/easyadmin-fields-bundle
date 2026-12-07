@@ -20,7 +20,7 @@ use EasyCorp\Bundle\EasyAdminBundle\Factory\FieldFactory;
 use Iamczech\EasyAdminFieldsBundle\Field\AssociationExtendedField;
 use EasyCorp\Bundle\EasyAdminBundle\Form\Type\CrudAutocompleteType;
 use EasyCorp\Bundle\EasyAdminBundle\Form\Type\CrudFormType;
-use EasyCorp\Bundle\EasyAdminBundle\Router\AdminUrlGenerator;
+use EasyCorp\Bundle\EasyAdminBundle\Router\AdminUrlGeneratorInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\PropertyAccess\Exception\UnexpectedTypeException;
 use Symfony\Component\PropertyAccess\PropertyAccessor;
@@ -34,7 +34,7 @@ final class AssociationConfigurator implements FieldConfiguratorInterface
 {
     public function __construct(
         private EntityFactory $entityFactory,
-        private AdminUrlGenerator $adminUrlGenerator,
+        private AdminUrlGeneratorInterface $adminUrlGenerator,
         private RequestStack $requestStack,
         private ControllerFactory $controllerFactory,
         private FieldFactory $fieldFactory,
@@ -160,18 +160,33 @@ final class AssociationConfigurator implements FieldConfiguratorInterface
 
             $field->setFormType(CrudAutocompleteType::class);
 
+            // Collection entries carry the context of the CRUD form that defines the field.
+            $autocompleteContext = $field->getCustomOption('embeddedCrudFormAutocompleteContext');
+            if (null === $autocompleteContext) {
+                $autocompleteContext = [
+                    EA::CRUD_CONTROLLER_FQCN => $context->getCrud()->getControllerFqcn(),
+                    'originatingPage' => $context->getCrud()->getCurrentPage(),
+                ];
+                if (null !== $entityId = $context->getEntity()?->getPrimaryKeyValue()) {
+                    $autocompleteContext[EA::ENTITY_ID] = $entityId;
+                }
+            }
+
             try {
-                $autocompleteEndpointUrl = $this->adminUrlGenerator
+                $autocompleteUrlGenerator = $this->adminUrlGenerator
                     ->unsetAll()
                     ->set('page', 1) // The autocomplete should always start on the first page
                     ->setController($targetCrudControllerFqcn)
                     ->setAction('autocomplete')
                     ->set(AssociationExtendedField::PARAM_AUTOCOMPLETE_CONTEXT, [
-                        EA::CRUD_CONTROLLER_FQCN => $context->getRequest()->attributes->get(EA::CRUD_CONTROLLER_FQCN),
                         'propertyName' => $propertyName,
-                        'originatingPage' => $context->getCrud()->getCurrentPage(),
-                    ])
-                    ->generateUrl();
+                    ] + $autocompleteContext);
+
+                foreach ($field->getCustomOption(AssociationExtendedField::OPTION_QUERY_PARAMETERS) as $name => $value) {
+                    $autocompleteUrlGenerator->set($name, $value);
+                }
+
+                $autocompleteEndpointUrl = $autocompleteUrlGenerator->generateUrl();
             } catch (RouteNotFoundException $e) {
                 // this may throw a "route not found" exception if the associated entity is not
                 // accessible from this dashboard; do nothing in that case.
@@ -211,11 +226,17 @@ final class AssociationConfigurator implements FieldConfiguratorInterface
 
             $field->setFormTypeOption('attr.data-ea-ajax-new-endpoint-url', $ajaxNewEndpointUrl);
 
-            $ajaxIndexEndpointUrl = $this->adminUrlGenerator
+            $ajaxIndexUrlGenerator = $this->adminUrlGenerator
+                ->unsetAll()
                 ->setController($targetCrudControllerFqcn)
                 ->setAction('index')
-                ->setEntityId(null)
-                ->generateUrl();
+                ->setEntityId(null);
+
+            foreach ($field->getCustomOption(AssociationExtendedField::OPTION_QUERY_PARAMETERS) as $name => $value) {
+                $ajaxIndexUrlGenerator->set($name, $value);
+            }
+
+            $ajaxIndexEndpointUrl = $ajaxIndexUrlGenerator->generateUrl();
 
             $field->setFormTypeOption('attr.data-ea-ajax-index-url', $ajaxIndexEndpointUrl);
         }
@@ -324,7 +345,7 @@ final class AssociationConfigurator implements FieldConfiguratorInterface
         $primaryKeyValue = $entityDto->getPrimaryKeyValue();
         // when processing fields for an entity in the index page, the primary key of the
         // associated entity is null (e.g. admin_post_index and Post <-> User)
-        $crudAction = null === $primaryKeyValue ? Action::INDEX : Action::DETAIL;
+        $crudAction = null === $primaryKeyValue ? Action::INDEX : Action::EDIT;
 
         // TODO: check if user has permission to see the related entity
         return $this->adminUrlGenerator

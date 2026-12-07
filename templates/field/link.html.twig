@@ -1,0 +1,7 @@
+{# @var field \EasyCorp\Bundle\EasyAdminBundle\Dto\FieldDto #}
+
+{% set url = field.customOption('iamczech_link_url') %}
+
+{% if url %}
+    <a href="{{ url }}" target="{{ field.customOption('iamczech_link_target') }}">{{ url }}</a>
+{% endif %}

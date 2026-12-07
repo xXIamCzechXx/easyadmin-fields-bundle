@@ -10,8 +10,9 @@
                         showSearch: list_show_search,
                         cancelLabel: 'action.list.cancel'|trans([], domain = 'EasyAdminBundle'),
                         validateLabel: 'action.list.validate'|trans([], domain = 'EasyAdminBundle'),
-                        columns: columns is defined ? columns : null,
-                        filters: filters is defined ? filters : null,
+                        columns: list_display_columns,
+                        listColumns: list_columns,
+                        filters: list_filters,
                     })
                 }}
                 data-action="click->iamczech--easyadmin-fields-bundle--association-list#modalClick submit->iamczech--easyadmin-fields-bundle--association-list#modalSubmit"

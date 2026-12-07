@@ -5,7 +5,7 @@ namespace Iamczech\EasyAdminFieldsBundle\Field;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Crud;
 use EasyCorp\Bundle\EasyAdminBundle\Contracts\Field\FieldInterface;
 use EasyCorp\Bundle\EasyAdminBundle\Field\FieldTrait;
-use EasyCorp\Bundle\EasyAdminBundle\Router\AdminUrlGenerator;
+use EasyCorp\Bundle\EasyAdminBundle\Router\AdminUrlGeneratorInterface;
 use Iamczech\EasyAdminFieldsBundle\Form\Type\EmbedType;
 use Symfony\Contracts\Translation\TranslatableInterface;
 
@@ -24,6 +24,7 @@ class EmbedField implements FieldInterface
     public const OPTION_EMBEDDED_RELATED_ENTITY = 'iamczech_embedded_related_entity';
     public const OPTION_EMBEDDED_ACTION = 'iamczech_embedded_action';
     public const OPTION_EMBEDDED_PAGE_ADD_TEXT = 'iamczech_embedded_page_add_text';
+    public const OPTION_EMBEDDED_ENABLE_PAGE_ADD = 'iamczech_embedded_enable_page_add';
     public const OPTION_EMBEDDED_PARAMETERS = 'iamczech_embedded_parameters';
 
     public static function new(string $propertyName, TranslatableInterface|string|bool|null $label = null): self
@@ -50,6 +51,7 @@ class EmbedField implements FieldInterface
             ->setCustomOption(self::OPTION_EMBEDDED_RELATED_ENTITY, '')
             ->setCustomOption(self::OPTION_EMBEDDED_ACTION, Crud::PAGE_INDEX)
             ->setCustomOption(self::OPTION_EMBEDDED_PAGE_ADD_TEXT, 'Data will be available when you create your record')
+            ->setCustomOption(self::OPTION_EMBEDDED_ENABLE_PAGE_ADD, false)
             ->setCustomOption(self::OPTION_EMBEDDED_PARAMETERS, [])
             ->addCssClass('embedded-form');
     }
@@ -59,7 +61,7 @@ class EmbedField implements FieldInterface
      * @see setEmbeddedCrudController()
      * @see setEmbeddedPropertyAlias()
      */
-    public function setCallbackUrl(AdminUrlGenerator $callbackUrl, $action = Crud::PAGE_INDEX): self
+    public function setCallbackUrl(AdminUrlGeneratorInterface $callbackUrl, $action = Crud::PAGE_INDEX): self
     {
         @trigger_deprecation('easycorp/easyadmin-bundle', '4.11', 'The "%s()" method is deprecated. Use the "%s()" method instead.', __METHOD__, 'markExpandedMenuItem()');
 
@@ -96,6 +98,11 @@ class EmbedField implements FieldInterface
     public function setEmbeddedPageAddText(string $text): self
     {
         return $this->setCustomOption(self::OPTION_EMBEDDED_PAGE_ADD_TEXT, $text);
+    }
+
+    public function setEnabledPageAdd(bool $enable = true): self
+    {
+        return $this->setCustomOption(self::OPTION_EMBEDDED_ENABLE_PAGE_ADD, $enable);
     }
 
     public function setEmbeddedParameters(?array $parameters): self

@@ -1,0 +1,81 @@
+{# @var ea \EasyCorp\Bundle\EasyAdminBundle\Context\AdminContext #}
+{# @var field \EasyCorp\Bundle\EasyAdminBundle\Dto\FieldDto #}
+{# @var entity \EasyCorp\Bundle\EasyAdminBundle\Dto\EntityDto #}
+
+{# @author Ing. Dominik Mach <xXIamCzechXx@gmail.com> #}
+{% block date_widget %}
+    {# Filter inputs have no EasyAdmin field metadata. #}
+    {% set date_field = form.vars.ea_vars.field|default(null) %}
+    {% set show_clear_button = date_field is not null and date_field.customOption('showClearButton') is same as true %}
+    {% set modifier_buttons = date_field is not null ? date_field.customOptions.get('modifierButtons')|default([]) : [] %}
+    {% if show_clear_button or modifier_buttons is not empty %}
+        {% set row_attr = attr|merge(
+            stimulus_controller('iamczech/easyadmin-fields-bundle/date').toEscapedArray,
+        ) -%}
+        {% set attr = attr|merge(
+            stimulus_target('iamczech/easyadmin-fields-bundle/date', 'input').toEscapedArray
+        ) -%}
+        <div
+            class="input-group"
+            {{ stimulus_controller('iamczech/easyadmin-fields-bundle/date') }}
+        >
+    {% endif %}
+    {%- if widget == 'single_text' -%}
+        {{- block('form_widget_simple') -}}
+    {%- else -%}
+        {% if not valid %}
+            {% set attr = attr|merge({class: (attr.class|default('') ~ ' is-invalid')|trim}) -%}
+            {% set valid = true %}
+        {% endif %}
+        {%- if datetime is not defined or not datetime -%}
+            <div {{ block('widget_container_attributes') -}}>
+        {%- endif %}
+        {%- if label is not same as(false) -%}
+            <div class="visually-hidden">
+                {{- form_label(form.year) -}}
+                {{- form_label(form.month) -}}
+                {{- form_label(form.day) -}}
+            </div>
+        {%- endif -%}
+        <div class="input-group">
+            {{- date_pattern|replace({
+                '{{ year }}': form_widget(form.year),
+                '{{ month }}': form_widget(form.month),
+                '{{ day }}': form_widget(form.day),
+            })|raw -}}
+        </div>
+        {%- if datetime is not defined or not datetime -%}
+            </div>
+        {%- endif -%}
+    {%- endif -%}
+    {% if show_clear_button %}
+        <button
+            type="button"
+            class="btn btn-secondary ms-1"
+            title="{{ date_field.customOption('clearButtonLabel')|trans }}"
+            aria-label="{{ date_field.customOption('clearButtonLabel')|trans }}"
+            {{ stimulus_action('iamczech/easyadmin-fields-bundle/date', 'clear', 'click') }}
+        >
+            <i class="{{ date_field.customOption('clearButtonIcon') }}" aria-hidden="true"></i>
+            {{ date_field.customOption('clearButtonLabel')|trans }}
+        </button>
+    {% endif %}
+    {# Modifier buttons #}
+    {% for button in modifier_buttons %}
+        <button
+            type="button"
+            class="btn btn-secondary ms-1"
+            {{ stimulus_action('iamczech/easyadmin-fields-bundle/date', 'modify', 'click') }}
+            data-iamczech--easyadmin-fields-bundle--date-modifiers-param="{{ button.modifiers|json_encode }}"
+            title="{{ button.label }}"
+        >
+            {% if button.icon %}
+                <i class="{{ button.icon }}"></i>
+            {% endif %}
+            {{ button.label }}
+        </button>
+    {% endfor %}
+    {% if show_clear_button or modifier_buttons is not empty %}
+        </div>
+    {% endif %}
+{% endblock %}

@@ -5,7 +5,6 @@ namespace Iamczech\EasyAdminFieldsBundle\Field;
 use EasyCorp\Bundle\EasyAdminBundle\Contracts\Field\FieldInterface;
 use EasyCorp\Bundle\EasyAdminBundle\Field\FieldTrait;
 use Iamczech\EasyAdminFieldsBundle\Form\Type\LockedTextType;
-use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Contracts\Translation\TranslatableInterface;
 
 /**
@@ -25,7 +24,7 @@ class LockedTextField implements FieldInterface
         return (new self())
             ->setProperty($propertyName)
             ->setLabel($label)
-            ->setTemplatePath('admin/field/name.html.twig')
+            ->setTemplatePath('@EasyAdminFields/field/name.html.twig')
             ->setFormType(LockedTextType::class)
             ->addFormTheme('@EasyAdminFields/theme/locked.html.twig')
             ->addCssFiles('@iamczech/easyadmin-fields/styles/locked.css')

@@ -9,10 +9,12 @@ const controller_dependent = class extends Controller {
         this.hideOptions = JSON.parse(this.element.getAttribute('data-dependent-hide-options'));
         this.adaptOptions = JSON.parse(this.element.getAttribute('data-dependent-adapt-options'));
 
-        this.root = this.element.closest('.field-collection-item') ?? this.element.closest('form') ?? document;
+        this.root = this.element.closest('.field-collection-item, [data-arkounay--ux-collection--collection-target~="collectionElement"]') ?? this.element.closest('form') ?? document;
         this.dependenciesFormGroup = [];
 
-        this.input = getFormGroupField(this.element);
+        this.input = this.element.hasAttribute('data-ea-collection-field')
+            ? this.element
+            : getFormGroupField(this.element);
 
         if (this.hideOptions != null) {
             this.hideOptions.dependencies.forEach(dependency => {
@@ -22,11 +24,11 @@ const controller_dependent = class extends Controller {
                     formGroup.addEventListener('change', this.handleHide.bind(this));
                     this.dependenciesFormGroup.push(formGroup);
                 }
-
-                if (this.hideOptions.fetch_on_init) {
-                    this.handleHide().catch(e => console.error(e));
-                }
             });
+
+            if (this.hideOptions.fetch_on_init) {
+                this.handleHide().catch(e => console.error(e));
+            }
         }
 
         if (this.adaptOptions != null) {
@@ -92,11 +94,14 @@ const controller_dependent = class extends Controller {
     }
 
     clearOptions() {
+
         if (!isTomSelect(this.input)) {
+
             while (this.input.options.length > 0) {
-                this.input.remove();
+                this.input.options.remove(0);
             }
-            return;
+
+            return this;
         }
 
         this.input.tomselect.lock();
@@ -172,7 +177,7 @@ export const getValue = (input) => {
 
     if (input.getAttribute('type') === 'radio') {
         const checked = input.closest('.field-select').querySelector(`input[type="radio"][name="${CSS.escape(input.name)}"]:checked`);
-        return checked ? checked.value : "0";
+        return checked ? checked.value : "";
     }
 
     return input.value;
@@ -184,19 +189,14 @@ export const isTomSelect = (element) => {
 
 export const getFieldFormGroup = (field, root) => {
     // support for embedded crud controllers
-    const isCollectionScope = root?.classList?.contains('field-collection-item') || !!root?.closest?.('.field-collection-item');
+    const item = root?.closest?.('.field-collection-item, [data-arkounay--ux-collection--collection-target~="collectionElement"]') ?? null;
 
     const findCandidates = (scope) =>
         Array.from(scope.querySelectorAll(`[name$="[${field}]"], [name*="[${field}]"]`));
 
     let candidates = findCandidates(root);
 
-    if (isCollectionScope) {
-        const item = root.classList.contains('field-collection-item') ? root : root.closest('.field-collection-item');
-        candidates = candidates.filter((el) => el.closest('.field-collection-item') === item);
-    } else {
-        candidates = candidates.filter((el) => !el.closest('.field-collection-item'));
-    }
+    candidates = candidates.filter((el) => el.closest('.field-collection-item, [data-arkounay--ux-collection--collection-target~="collectionElement"]') === item);
 
     if (!candidates.length) {
         return null;
@@ -220,18 +220,11 @@ export const getInputClosestFormGroup = (input) => {
     return input.closest('.js-form-group-override') || input.closest('.form-group');
 };
 
-const DURATION = 360;
-
 export const hideField = (field) => {
     const el = getInputClosestFormGroup(field);
 
-    el.style.transition = `opacity ${DURATION}ms ease`;
-    el.style.opacity = "0";
-
-    window.setTimeout(() => {
-        el.style.display = "none";
-        if (el.parentElement) el.parentElement.style.display = "none";
-    }, DURATION);
+    el.style.display = "none";
+    if (el.parentElement) el.parentElement.style.display = "none";
 };
 
 export const showField = (field) => {
@@ -241,14 +234,6 @@ export const showField = (field) => {
         el.parentElement.style.display = "";
     }
     el.style.display = "";
-
-    // start from 0 then fade in
-    el.style.transition = `opacity ${DURATION}ms ease`;
-    el.style.opacity = "0";
-
-    requestAnimationFrame(() => {
-        el.style.opacity = "1";
-    });
 };
 
 export {

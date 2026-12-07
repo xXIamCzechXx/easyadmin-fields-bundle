@@ -9,6 +9,29 @@
     <div class="qr-widget__input">
         <div class="input-group iamczech--qr-preview-group">
             {{ block('form_widget_simple') }}
+            {% if iamczech_qr_copy %}
+                <button
+                    type="button"
+                    class="btn btn-secondary m-0 h-auto iamczech--qr-copy-button"
+                    title="Kopírovat"
+                    onclick="
+                        const input = this.closest('.input-group').querySelector('input, textarea');
+                        if (!input) {
+                            return;
+                        }
+                        navigator.clipboard.writeText(input.value);
+                        const originalHtml = this.innerHTML;
+                        this.innerHTML = '<span class=&quot;icon&quot;><i class=&quot;fa-solid fa-check&quot;></i></span>';
+                        setTimeout(() => {
+                            this.innerHTML = originalHtml;
+                        }, 1200);
+                    "
+                >
+                    <span class="icon">
+                        <i class="fa-regular fa-copy"></i>
+                    </span>
+                </button>
+            {% endif %}
             <a href="{{ iamczech_qr_url }}" class="btn iamczech--qr-preview-button" title="detail" target="{{ iamczech_qr_target }}">
                 <span class="icon">
                     <i class="fa-solid fa-eye"></i>

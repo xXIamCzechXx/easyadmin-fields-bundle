@@ -22,38 +22,65 @@ const controller_embed = class extends Controller {
             this.element.src = url.toString();
         }
 
-        const buffer = 160;
-        try {
-            const handle = () => {
-                let target = this.element.contentWindow.document.getElementById('main') || this.element.contentWindow.document.body;
-                const updateHeight = () => {
-                    this.element.style.height = `${target.scrollHeight + buffer}px`;
-                }
-
-                this.element._resizeObserver = new this.element.contentWindow.ResizeObserver(updateHeight);
-                this.element._resizeObserver.observe(target); // react to the height changes in an iframe
-                this.element._mutationObserver = new this.element.contentWindow.MutationObserver(updateHeight);
-                this.element._mutationObserver.observe(target, {
-                    childList: true,
-                    subtree: true,
-                    attributes: true
-                }); // reacts to changes in DOM
-
-            };
-            this.element.addEventListener('load', () => handle(this.element)); // resize after each reload or change of a content
-
-        } catch (e) {
-            console.warn('resize: unable to read content of an iframe (other domain?)', e);
+        this.element.addEventListener('load', this.observeContent);
+        if (this.element.contentDocument?.readyState === 'complete') {
+            this.observeContent();
         }
     }
 
+    observeContent = () => {
+        this.resizeObserver?.disconnect();
+        this.colorSchemeListener?.abort();
+
+        try {
+            const frameWindow = this.element.contentWindow;
+            const location = frameWindow.location;
+            if (location.origin === window.location.origin && location.pathname !== '/admin' && !location.pathname.startsWith('/admin/')) {
+                window.top.location.replace(location.href);
+                return;
+            }
+
+            const content = this.element.contentDocument?.querySelector('[data-embed-content]');
+            if (!content) {
+                return;
+            }
+
+            const updateHeight = () => {
+                this.element.style.height = `${Math.ceil(content.getBoundingClientRect().height)}px`;
+            };
+
+            this.colorSchemeListener = new AbortController();
+            frameWindow.addEventListener('storage', this.syncColorScheme, {signal: this.colorSchemeListener.signal});
+
+            updateHeight();
+            this.resizeObserver = new frameWindow.ResizeObserver(updateHeight);
+            this.resizeObserver.observe(content, {box: 'border-box'});
+        } catch (error) {
+            console.warn('resize: unable to read content of an iframe (other domain?)', error);
+        }
+    };
+
+    syncColorScheme = (event) => {
+        if (event.key !== 'ea/colorScheme') {
+            return;
+        }
+
+        const {body} = event.currentTarget.document;
+        const preference = event.newValue || body.dataset.eaDefaultColorScheme || 'auto';
+        const isDark = body.dataset.eaDarkSchemeIsEnabled !== 'false'
+            && (preference === 'dark' || (preference === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches));
+        const scheme = isDark ? 'dark' : 'light';
+
+        body.classList.toggle('ea-dark-scheme', isDark);
+        body.classList.toggle('ea-light-scheme', !isDark);
+        body.dataset.bsTheme = scheme;
+        body.style.colorScheme = scheme;
+    };
+
     disconnect() {
-        if (this.element._resizeObserver) {
-            this.element._resizeObserver.disconnect();
-        }
-        if (this.element._mutationObserver) {
-            this.element._mutationObserver.disconnect();
-        }
+        this.element.removeEventListener('load', this.observeContent);
+        this.resizeObserver?.disconnect();
+        this.colorSchemeListener?.abort();
     }
 }
 

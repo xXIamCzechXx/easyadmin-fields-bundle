@@ -21,11 +21,11 @@ const controller_association_create = class extends Controller {
         }
 
         const button = document.createElement('div');
-        button.className = 'btn btn-secondary ts-create-btn';
+        button.className = 'item ts-create-btn p-2 py-1 me-2';
+        button.style.fontsize = '0.75rem';
         button.setAttribute('data-creatable-plus', 'true');
         button.setAttribute('data-ts-item', '');
         button.setAttribute('aria-label', 'Add related item');
-        button.setAttribute('style', 'height: 22px; font-size: 13px; padding: 1px 8px;');
         button.innerHTML = '<i class="fas fa-plus" aria-hidden="true"></i>';
 
         button.addEventListener('click', async (e) => {
@@ -48,7 +48,8 @@ const controller_association_create = class extends Controller {
         const placeholder = field.tomselect.control.querySelector('.items-placeholder');
 
         if (placeholder) {
-            placeholder.style.width = 'calc(100% - 40px)';
+            placeholder.style.flex = '1 1 0';
+            placeholder.style.minInlineSize = '0';
         }
     }
 
@@ -98,8 +99,44 @@ const controller_association_create = class extends Controller {
         modalBody.append(form);
         document.dispatchEvent(new CustomEvent('ea.collection.item-added', { bubbles: true }));
         document.dispatchEvent(new CustomEvent('ea.form.field-added', { bubbles: true }));
+        await this.ensureVue2();
+
+        document.querySelectorAll('.easy-media-widget').forEach((vueElement) => {
+            if (vueElement.__vue__) {
+                return;
+            }
+
+            new window.Vue({
+                el: vueElement,
+            });
+        });
 
         this.prepareFormForModalSubmit(form, createUrl, field, modal);
+    }
+
+    async loadScriptOnce(src) {
+        if (document.querySelector(`script[src="${CSS.escape(src)}"]`)) {
+            return;
+        }
+
+        await new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+
+            script.src = src;
+            script.async = false;
+            script.onload = resolve;
+            script.onerror = () => reject(new Error(`Unable to load script: ${src}`));
+
+            document.head.appendChild(script);
+        });
+    }
+
+    async ensureVue2() {
+        if (window.Vue) {
+            return;
+        }
+
+        await this.loadScriptOnce('https://cdn.jsdelivr.net/npm/vue@2.7.16/dist/vue.min.js');
     }
 
     findCreateForm(documentNode, field) {
@@ -215,18 +252,23 @@ const controller_association_create = class extends Controller {
         const data = await response.json();
         const entry = data.results.find((item) => String(item.entityId) === String(entityId));
 
+        let option = [];
         if (!entry) {
-            return;
+            option = {
+                ['entityId']: entityId,
+                ['entityAsString']: 'Nový záznam: #' + entityId,
+            };
+        } else {
+            option = {
+                ['entityId']: String(entry.entityId),
+                ['entityAsString']: String(entry.entityAsString),
+            };
         }
 
         const tomselect = field.tomselect;
-        const option = {
-            ['entityId']: String(entry.entityId),
-            ['entityAsString']: String(entry.entityAsString),
-        };
 
         tomselect.addOption(option);
-        tomselect.addItem(String(entry.entityId));
+        tomselect.addItem(!entry ? entityId : String(entry.entityId));
         tomselect.refreshItems();
         tomselect.refreshOptions(false);
         tomselect.sync();

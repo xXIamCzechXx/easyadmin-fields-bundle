@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Iamczech\EasyAdminFieldsBundle\Controller;
 
 use App\Controller\Admin\AbstractCrudController;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use EasyCorp\Bundle\EasyAdminBundle\Collection\FieldCollection;
 use EasyCorp\Bundle\EasyAdminBundle\Collection\FilterCollection;
@@ -16,6 +17,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 use Throwable;
+use SortDirection;
 
 abstract class AbstractTreeController extends AbstractCrudController
 {
@@ -30,8 +32,10 @@ abstract class AbstractTreeController extends AbstractCrudController
     public function createIndexQueryBuilder(SearchDto $searchDto, EntityDto $entityDto, FieldCollection $fields, FilterCollection $filters): QueryBuilder
     {
         return parent::createIndexQueryBuilder($searchDto, $entityDto, $fields, $filters)
-            ->orderBy('entity.sequence', 'ASC')
-            ->addOrderBy('entity.left', 'ASC');
+            ->leftJoin(static::getEntityFqcn(), 'treeRoot', 'WITH', 'treeRoot.id = entity.root')
+            ->orderBy('treeRoot.sequence', SortDirection::Ascending)
+            ->addOrderBy('treeRoot.id', SortDirection::Ascending)
+            ->addOrderBy('entity.left', SortDirection::Ascending);
     }
 
     #[Route('/_easyadmin-fields-bundle/tree/reorder', name: 'iamczech_easyadminfields_tree_reorder', methods: ['POST'])]
@@ -53,15 +57,19 @@ abstract class AbstractTreeController extends AbstractCrudController
         }
 
         try {
+            $targetParent = null;
             if ($data['toRoot']) {
                 $node->setParent(null);
                 $entityManager->persist($node);
             } else {
                 if ($previous = $repo->find($data['prev'] ?? 0)) {
+                    $targetParent = $previous->getParent();
                     $repo->persistAsNextSiblingOf($node, $previous);
                 } elseif ($next = $repo->find($data['next'] ?? 0)) {
+                    $targetParent = $next->getParent();
                     $repo->persistAsPrevSiblingOf($node, $next);
                 } elseif ($parent = $repo->find($data['parent'] ?? 0)) {
+                    $targetParent = $parent;
                     $repo->persistAsFirstChildOf($node, $parent);
                 } else {
                     return new JsonResponse(['success' => false, 'error' => 'Unable to determine position, check ajax payload']);
@@ -81,17 +89,16 @@ abstract class AbstractTreeController extends AbstractCrudController
                     $entityManager->persist($root);
                 }
             }
+            $this->afterTreeNodeMoved($node, $targetParent, $entityManager);
             $entityManager->flush();
-
-            $table = $entityManager->getClassMetadata($data['class'])->getTableName();
-            $entityManager->getConnection()->executeStatement("
-                UPDATE {$table} AS child JOIN {$table} AS root ON child.root = root.id
-                SET child.sequence = root.sequence WHERE root.parent_id IS NULL AND root.sequence IS NOT NULL
-            ");
 
             return new JsonResponse(['success' => true]);
         } catch (Throwable $e) {
             return new JsonResponse(['success' => false, 'error' => $e->getMessage()], 500);
         }
+    }
+
+    protected function afterTreeNodeMoved(object $node, ?object $targetParent, EntityManagerInterface $entityManager): void
+    {
     }
 }

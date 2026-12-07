@@ -1,0 +1,10 @@
+{# @var ea \EasyCorp\Bundle\EasyAdminBundle\Context\AdminContext #}
+{# @var field \EasyCorp\Bundle\EasyAdminBundle\Dto\FieldDto #}
+{# @var entity \EasyCorp\Bundle\EasyAdminBundle\Dto\EntityDto #}
+
+{# this template is used to display Doctrine entity primary keys #}
+{% if ea().crud.currentAction == 'detail' %}
+    <span title="{{ field.value }}">{{ field.formattedValue|raw|nl2br }}</span>
+{% else %}
+    <a href="{{ ea_url().setAction('edit').setEntityId(entity.primaryKeyValue) }}"><span title="{{ field.value }}">{{ field.formattedValue|raw }}</span></a>
+{% endif %}

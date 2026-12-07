@@ -14,6 +14,7 @@ class TreeConfigurator
         $crud
             ->overrideTemplate('crud/index', '@EasyAdminFields/crud/tree.html.twig')
             ->setSearchFields(null)
-            ->setPaginatorPageSize(9999999);
+            ->setPaginatorPageSize(9999999)
+            ->showEntityActionsInlined(false);
     }
 }

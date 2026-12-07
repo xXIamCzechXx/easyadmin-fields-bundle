@@ -20,6 +20,7 @@ final class AssociationExtendedField implements FieldInterface
     public const OPTION_EMBEDDED_CRUD_FORM_CONTROLLER = 'crudControllerFqcn';
     public const OPTION_WIDGET = 'widget';
     public const OPTION_QUERY_BUILDER_CALLABLE = 'queryBuilderCallable';
+    public const OPTION_QUERY_PARAMETERS = 'queryParameters';
     /** @internal this option is intended for internal use only */
     public const OPTION_RELATED_URL = 'relatedUrl';
     /** @internal this option is intended for internal use only */
@@ -61,6 +62,8 @@ final class AssociationExtendedField implements FieldInterface
     /** @var string */
     public const OPTION_LIST_DISPLAY_COLUMNS = 'list_display_columns';
 
+    public const OPTION_LIST_COLUMNS = 'list_columns';
+
     /** @var string */
     public const OPTION_LIST_FILTERS = 'list_filters';
 
@@ -91,6 +94,7 @@ final class AssociationExtendedField implements FieldInterface
             ->setCustomOption(self::OPTION_EMBEDDED_CRUD_FORM_CONTROLLER, null)
             ->setCustomOption(self::OPTION_WIDGET, self::WIDGET_AUTOCOMPLETE)
             ->setCustomOption(self::OPTION_QUERY_BUILDER_CALLABLE, null)
+            ->setCustomOption(self::OPTION_QUERY_PARAMETERS, [])
             ->setCustomOption(self::OPTION_RELATED_URL, null)
             ->setCustomOption(self::OPTION_DOCTRINE_ASSOCIATION_TYPE, null)
             ->setCustomOption(self::OPTION_ALLOW_ADD, false)
@@ -117,6 +121,7 @@ final class AssociationExtendedField implements FieldInterface
             self::OPTION_LIST_SHOW_SEARCH,
             self::OPTION_LIST_FILTERS,
             self::OPTION_LIST_DISPLAY_COLUMNS,
+            self::OPTION_LIST_COLUMNS,
         ];
     }
 
@@ -166,6 +171,13 @@ final class AssociationExtendedField implements FieldInterface
     public function setQueryBuilder(\Closure $queryBuilderCallable): self
     {
         $this->setCustomOption(self::OPTION_QUERY_BUILDER_CALLABLE, $queryBuilderCallable);
+
+        return $this;
+    }
+
+    public function setQueryParameters(array $queryParameters): self
+    {
+        $this->setCustomOption(self::OPTION_QUERY_PARAMETERS, $queryParameters);
 
         return $this;
     }
@@ -253,6 +265,14 @@ final class AssociationExtendedField implements FieldInterface
         }
 
         $this->setCustomOption(self::OPTION_LIST_DISPLAY_COLUMNS, ['columns' => $columns, 'separator' => $separator]);
+
+        return $this;
+    }
+
+    /** @param list<string> $columns */
+    public function listColumns(array $columns): self
+    {
+        $this->setCustomOption(self::OPTION_LIST_COLUMNS, $columns);
 
         return $this;
     }

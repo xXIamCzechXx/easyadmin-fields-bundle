@@ -9,7 +9,7 @@ use EasyCorp\Bundle\EasyAdminBundle\Dto\EntityDto;
 use EasyCorp\Bundle\EasyAdminBundle\Dto\FieldDto;
 use EasyCorp\Bundle\EasyAdminBundle\Router\AdminUrlGenerator;
 use Iamczech\EasyAdminFieldsBundle\Field\EmbedField;
-use function Symfony\Component\Translation\t;
+use RuntimeException;
 
 /**
  * @author Ing. Dominik Mach <xXIamCzechXx@gmail.com>
@@ -25,12 +25,12 @@ final readonly class EmbedConfigurator implements FieldConfiguratorInterface
 
     public function configure(FieldDto $field, EntityDto $entityDto, AdminContext $context): void
     {
-        if (in_array($context->getCrud()->getCurrentPage(), [Crud::PAGE_NEW, Crud::PAGE_INDEX])) {
+        if ($context->getCrud()->getCurrentPage() == Crud::PAGE_INDEX) {
             return;
         }
 
         if (('' == $embeddedCrudController = $field->getCustomOption(EmbedField::OPTION_EMBEDDED_CRUD_CONTROLLER))) {
-            throw new \RuntimeException(sprintf('The "%s" field must have configured embeddedCrudController via "setEmbeddedCrudController()".', $field->getProperty()));
+            throw new RuntimeException(sprintf('The "%s" field must have configured embeddedCrudController via "setEmbeddedCrudController()".', $field->getProperty()));
         }
 
         $callbackUrl = $this->adminUrlGenerator
@@ -66,7 +66,7 @@ final readonly class EmbedConfigurator implements FieldConfiguratorInterface
         $getter = 'get'.ucfirst($property);
 
         if (!method_exists($entityInstance, $getter)) {
-            throw new \RuntimeException(sprintf(
+            throw new RuntimeException(sprintf(
                 'Method \'%s::%s()\' does not exist.',
                 $entityInstance::class,
                 $getter,

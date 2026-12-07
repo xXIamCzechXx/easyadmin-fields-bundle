@@ -1,37 +1,19 @@
 {# @var ea \EasyCorp\Bundle\EasyAdminBundle\Context\AdminContext #}
 {# @var entities \EasyCorp\Bundle\EasyAdminBundle\Collection\EntityCollection #}
 {# @var paginator \EasyCorp\Bundle\EasyAdminBundle\Orm\EntityPaginator #}
-{% extends '@EasyAdmin/crud/index.html.twig' %}
+{% extends '@!EasyAdmin/crud/index.html.twig' %}
 
 {% block main %}
-    {# sort can be multiple; let's consider the sorting field the first one #}
-    {% set sort_field_name = app.request.get('sort')|keys|first %}
-    {% set sort_order = app.request.get('sort')|first %}
+    {% set ea = ea() %}
     {% set some_results_are_hidden = entities|reduce((some_results_are_hidden, entity) => some_results_are_hidden or not entity.isAccessible, false) %}
-    {% set has_footer = entities|length != 0 %}
-    {% set has_search = ea.crud.isSearchEnabled %}
     {% set has_filters = filters|length > 0 %}
     {% set num_results = entities|length %}
 
     {% if num_results > 0 %}
-        <ul class="easyadmintree_tree">
-            <li class="tree-item easyadmintree_tree-item">
-            <span class="easyadmintree_tree-item-label easyadmintree_tree-item-title">
-                <span class="drag-handle">&nbsp;</span>
-                {% for field in entities|filter(e => e.isAccessible)|first.fields ?? [] %}
-                    <div style="{{ loop.first ? 'min-width: 360px;' : 'min-width: 260px;' }} margin-left: 5px;"
-                         data-column="{{ field.property }}"
-                         class="header-for-{{ field.cssClass }}"
-                         dir="{{ ea.i18n.textDirection }}">
-                        <span>{{ field.label|trans|raw }}</span>
-                    </div>
-                {% endfor %}
-                <div class="easyadmintree_tree-item-actions"></div>
-            </span>
-            </li>
-        </ul>
-
-        <ul class="easyadmintree_tree" data-controller="iamczech--easyadmin-fields-bundle--tree" data-root="true">
+        <ul class="easyadmintree_tree"
+            data-controller="iamczech--easyadmin-fields-bundle--tree"
+            data-root="true"
+        >
             {% set previous_level = 0 %}
             {% for entity in entities %}
                 {% if entity.isAccessible %}
@@ -44,8 +26,8 @@
                         </li>
                     {% endif %}
 
-                    <li class="tree-item easyadmintree_tree-item"
-                        data-action="dblclick->admin#redirect"
+                    <li class="tree-item easyadmintree_tree-item {% block entity_row_class %}{% endblock %}"
+                        data-action="{% block entity_data_action %}dblclick->admin#redirect{% endblock %}"
                         data-url="{{ ea_url().setAction('edit').setEntityId(entity.primaryKeyValue) }}"
                         data-id="{{ entity.instance.id }}"
                         data-left="{{ entity.instance.left }}"
@@ -54,18 +36,28 @@
                         data-root="{{ entity.instance.root }}"
                         data-parent="{{ entity.instance.parent ? entity.instance.parent.id : '' }}"
                         data-class="{{ entity.fqcn }}">
-                        <span class="easyadmintree_tree-item-label">
+                        <span class="easyadmintree_tree-item-label {% block entity_label_class %}{% endblock %}">
                             <span class="drag-handle">☰</span>
-                            {% for field in entity.fields %}
-                                {% set margin = level * 20 %}
-                                <span style="{{ loop.first ? 'min-width: calc(372px - ' ~ margin ~ 'px);' : 'min-width: 260px;' }}"
-                                      data-column="{{ field.property }}"
-                                      data-label="{{ field.label|trans|e('html') }}"
-                                      class="{{ field.cssClass }}"
-                                      dir="{{ ea.i18n.textDirection }}">
-                                    {{ include(field.templatePath, { field: field, entity: entity }, with_context = false) }}
-                                </span>
-                            {% endfor %}
+                            <span class="easyadmintree_tree-item-fields">
+                                {% set field = entity.fields.first %}
+                                {% if field %}
+                                    <span class="easyadmintree_tree-item-name {{ field.cssClass }}" data-column="{{ field.property }}" dir="{{ ea.i18n.textDirection }}">
+                                        {{ include(field.templatePath, { field: field, entity: entity }, with_context = false) }}
+                                    </span>
+                                {% endif %}
+                                {% if entity.fields|length > 1 %}
+                                    <span class="easyadmintree_tree-item-details">
+                                        {% for field in entity.fields|slice(1) %}
+                                            <span class="easyadmintree_tree-item-field {{ field.cssClass }}" data-column="{{ field.property }}" dir="{{ ea.i18n.textDirection }}">
+                                                {% if field.label %}
+                                                    <span class="easyadmintree_tree-item-field-caption fw-normal">{{ field.label|trans|raw }}</span>
+                                                {% endif %}
+                                                {{ include(field.templatePath, { field: field, entity: entity }, with_context = false) }}
+                                            </span>
+                                        {% endfor %}
+                                    </span>
+                                {% endif %}
+                            </span>
                             <span class="easyadmintree_tree-item-actions">
                                 {% block entity_actions %}{{ parent() }}{% endblock %}
                             </span>

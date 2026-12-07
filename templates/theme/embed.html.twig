@@ -4,17 +4,19 @@
 
 {# @author Ing. Dominik Mach <xXIamCzechXx@gmail.com> #}
 {% block embed_widget %}
-    {% if iamczech_embedded_callback_url is not empty %}
+    {% if ea().crud.currentPage == 'new' and form.vars.ea_vars.field.customOptions.get('iamczech_embedded_enable_page_add') is same as false %}
+        <p class="text-muted">{{ form.vars.ea_vars.field.customOptions.get('iamczech_embedded_page_add_text') }}</p>
+    {% elseif iamczech_embedded_callback_url is not empty %}
         <div class="ea-field-user-list">
             <iframe
+                class="d-block w-100 border-0"
                 data-controller="{{ form.vars.ea_vars.field.customOptions.get('iamczech_embedded_controller') }}"
                 data-base-src="{{ form.vars.ea_vars.field.customOptions.get('iamczech_embedded_callback_url') }}"
                 data-property-alias="{{ form.vars.ea_vars.field.customOptions.get('iamczech_embedded_property_alias') }}"
                 height="{{ form.vars.ea_vars.field.customOptions.get('iamczech_embedded_height') }}"
-                width="100%"
             ></iframe>
         </div>
     {% else %}
-        <p class="text-muted">{{ form.vars.ea_vars.field.customOptions.get('iamczech_embedded_page_add_text') }}</p>
+        Embed Field is wrongly configured, rendered in: bundles/easyadmin-fields-bundle/templates/theme/embed.html.twig
     {% endif %}
 {% endblock %}

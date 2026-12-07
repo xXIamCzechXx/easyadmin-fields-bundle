@@ -2,6 +2,8 @@
 
 {# @author Ing. Dominik Mach <xXIamCzechXx@gmail.com> #}
 {%- set attr = field.formTypeOption('button_attr')|default({})|merge({class: (attr.class|default('btn-secondary') ~ ' btn')|trim}) -%}
+{%- set unique_id = field.propertyNameWithSuffix ~ '-' ~ random() -%}
+
 {% if field.customOption('button_label') is not empty %}
     {% set label = field.customOption('button_label') %}
 {% endif %}
@@ -33,12 +35,15 @@
     </a>
 {% else %}
     <button type="button" {{ block('button_attributes') }}
-        {% if field.customOption('modal_template') %} data-action="click->admin#modal" data-target="#{{ field.propertyNameWithSuffix }}"{% endif %}
+        {% if field.customOption('modal_template') %} data-action="click->admin#modal" data-target="#{{ unique_id }}"{% endif %}
     >
         {{ block('button_label') }}
     </button>
 {% endif %}
 
 {% if field.customOption('modal_template') %}
-    {% include field.customOption('modal_template') with field.customOption('modal_data') %}
+    {% include field.customOption('modal_template') with field.customOption('modal_data')|default({})|merge({
+        field: field,
+        unique_id: unique_id,
+    }) %}
 {% endif %}

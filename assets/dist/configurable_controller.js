@@ -2,12 +2,18 @@ import { Controller } from "@hotwired/stimulus";
 
 /**
  * @author Ing. Dominik Mach <xXIamCzechXx@gmail.com>
+ *
+ * Compatible with EasyAdmin 5.0.2 + Bootstrap 5.
  */
 const controller_configurable = class extends Controller {
 
     static values = {
         url: String,
+        title: { type: String, default: 'Správa verzí' },
     };
+
+    #modalHiddenHandler = null;
+    #iframeLoadHandler  = null;
 
     connect() {
         this.addCreateButton();
@@ -15,225 +21,180 @@ const controller_configurable = class extends Controller {
 
     addCreateButton() {
         const button = document.createElement('button');
-        button.setAttribute('type', 'button');
-        button.className = 'btn btn-link field-collection-add-button';
-        button.innerHTML =
-            '<span class="icon pr-1">' +
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512" fill="currentColor"><path d="M256 80c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 144L48 224c-17.7 0-32 14.3-32 32s14.3 32 32 32l144 0 0 144c0 17.7 14.3 32 32 32s32-14.3 32-32l0-144 144 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-144 0 0-144z"></path></svg>' +
-            '</span>Správa verzí';
+        button.className = 'btn btn-link field-collection-add-button btn-secondary mb-2 position-absolute end-0';
+        button.style = 'top: -15px;';
+        button.innerHTML = '<i class="fa-solid fa-code-branch"></i>' + this.titleValue;
 
         button.addEventListener('click', async (event) => {
             event.preventDefault();
             event.stopPropagation();
-
-            await this.openCreateModal();
+            this.openModal();
         });
 
-        const wrapper = this.element.closest('.form-widget') || this.element.parentElement;
+        const wrapper = this.element.closest('.field-collection') ?? this.element.closest('.form-widget') ?? this.element.parentElement;
         if (!wrapper) {
             return;
         }
 
-        wrapper.append(button);
+        wrapper.prepend(button);
     }
 
-    async openCreateModal() {
+    /**
+     * Ensures embed=1 is present without disturbing other params.
+     */
+    embedUrl(rawUrl) {
+        try {
+            const url = new URL(rawUrl, window.location.href);
+            url.searchParams.set('embed', '1');
+            return url.toString();
+        } catch {
+            const sep = rawUrl.includes('?') ? '&' : '?';
+            return `${rawUrl}${sep}embed=1`;
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Modal
+    // -------------------------------------------------------------------------
+    openModal() {
         const modalElement = this.getOrCreateModal();
-        const modal = window.bootstrap.Modal.getOrCreateInstance(modalElement);
+        const bsModal = window.bootstrap.Modal.getOrCreateInstance(modalElement);
 
-        modal.show();
-        await this.loadModalUrl(this.urlValue);
-    }
-
-    async loadModalUrl(url) {
-        const modalElement = this.getOrCreateModal();
-        const modalBody = modalElement.querySelector('.modal-body');
-        const modalTitle = modalElement.querySelector('.modal-title');
-
-        modalBody.innerHTML = `
-            <div class='d-flex justify-content-center p-4'>
-                <div class='spinner-border' role='status'>
-                    <span class='visually-hidden'>Loading...</span>
-                </div>
-            </div>
-        `;
-
-        const response = await fetch(url, {
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest',
-            },
-        });
-
-        const html = await response.text();
-        const parsed = new DOMParser().parseFromString(html, 'text/html');
-
-        const title = parsed.querySelector('div.content-header-title h1.title');
-        if (title) {
-            modalTitle.textContent = title.textContent.trim();
+        // On dismiss: reload host page so parent form reflects any changes,
+        // and reset the iframe so it doesn't flash old content next open.
+        if (!this.#modalHiddenHandler) {
+            this.#modalHiddenHandler = () => {
+                window.location.reload();
+            };
+            modalElement.addEventListener('hidden.bs.modal', this.#modalHiddenHandler);
         }
 
-        const content = this.findModalContent(parsed);
-        if (!content) {
-            modalBody.innerHTML = '<div class="alert alert-danger">Unable to find modal content.</div>';
+        // Point the iframe at the initial URL and show the modal.
+        const iframe = modalElement.querySelector('.ea-configurable-iframe');
+        iframe.src = this.embedUrl(this.urlValue);
 
-            return;
-        }
-
-        modalBody.innerHTML = '';
-        modalBody.append(content);
-
-        this.bindModalContent(modalBody);
+        bsModal.show();
     }
 
-    bindModalContent(modalBody) {
-        modalBody.querySelectorAll('a[href]').forEach((link) => {
-            if (link.dataset.modalBound === 'true') {
-                return;
+    // -------------------------------------------------------------------------
+    // Iframe load handler
+    //
+    // Every time the iframe finishes loading a page we:
+    //   1. Sync the modal title from the page's <h1>.
+    //   2. Intercept any further navigations inside the iframe to ensure
+    //      embed=1 stays on every URL (EA links don't carry it forward).
+    // -------------------------------------------------------------------------
+    attachIframeHandlers(iframe) {
+        if (this.#iframeLoadHandler) {
+            iframe.removeEventListener('load', this.#iframeLoadHandler);
+        }
+
+        this.#iframeLoadHandler = () => {
+            try {
+                const iframeDoc  = iframe.contentDocument || iframe.contentWindow.document;
+                const iframeWin  = iframe.contentWindow;
+                const modalElement = this.getOrCreateModal();
+                const modalTitle   = modalElement.querySelector('.modal-title');
+
+                // 2. Intercept <a> clicks so embed=1 is preserved on navigation.
+                //    Forms already submit to their action URLs; we rewrite those too.
+                this.injectEmbedIntoIframe(iframeDoc, iframeWin);
+
+            } catch (e) {
+                // Cross-origin access will throw — nothing we can do in that case.
+                console.warn('[configurable_controller] Could not access iframe document:', e.message);
             }
+        };
 
-            link.dataset.modalBound = 'true';
-
-            link.addEventListener('click', async (event) => {
-                const href = link.getAttribute('href');
-
-                if (
-                    !href
-                    || href.startsWith('#')
-                    || link.target === '_blank'
-                    || link.hasAttribute('download')
-                    || link.dataset.bsToggle
-                    || link.dataset.bsDismiss
-                ) {
-                    return;
-                }
-
-                event.preventDefault();
-                event.stopPropagation();
-
-                await this.loadModalUrl(href);
-            });
-        });
-
-        modalBody.querySelectorAll('form').forEach((form) => {
-            if (form.dataset.modalBound === 'true') {
-                return;
-            }
-
-            form.dataset.modalBound = 'true';
-
-            form.addEventListener('submit', async (event) => {
-                event.preventDefault();
-                event.stopPropagation();
-
-                await this.submitModalForm(form, event.submitter || null);
-            });
-        });
+        iframe.addEventListener('load', this.#iframeLoadHandler);
     }
 
-    async submitModalForm(form, submitter = null) {
-        const modalElement = this.getOrCreateModal();
-        const modalBody = modalElement.querySelector('.modal-body');
-        const action = form.getAttribute('action') || this.urlValue;
-        const method = (form.getAttribute('method') || 'POST').toUpperCase();
+    /**
+     * Rewrites all links and form actions inside the iframe document to include
+     * embed=1, so EA never renders the full layout mid-navigation.
+     */
+    injectEmbedIntoIframe(doc, win) {
+        // Links
+        doc.querySelectorAll('a[href]').forEach((link) => {
+            if (link.dataset.embedInjected) return;
+            link.dataset.embedInjected = '1';
 
-        const formData = new FormData(form);
+            const href = link.getAttribute('href');
+            if (!href || href.startsWith('#') || href.startsWith('javascript')) return;
 
-        if (submitter && submitter.name) {
-            formData.append(submitter.name, submitter.value);
-        }
-
-        modalBody.classList.add('position-relative');
-
-        const response = await fetch(action, {
-            method,
-            body: formData,
-            redirect: 'follow',
+            try {
+                const url = new URL(href, win.location.href);
+                // Only rewrite same-origin links.
+                if (url.origin !== window.location.origin) return;
+                url.searchParams.set('embed', '1');
+                link.setAttribute('href', url.toString());
+            } catch { /* ignore malformed hrefs */ }
         });
 
-        if (response.redirected) {
-            await this.loadModalUrl(response.url);
+        // Form actions
+        doc.querySelectorAll('form[action]').forEach((form) => {
+            if (form.dataset.embedInjected) return;
+            form.dataset.embedInjected = '1';
 
-            return;
-        }
+            const action = form.getAttribute('action');
+            if (!action) return;
 
-        const html = await response.text();
-        const parsed = new DOMParser().parseFromString(html, 'text/html');
-
-        const content = this.findModalContent(parsed);
-        if (!content) {
-            modalBody.innerHTML = '<div class="alert alert-danger">The form submission failed.</div>';
-
-            return;
-        }
-
-        const modalTitle = modalElement.querySelector('.modal-title');
-        const title = parsed.querySelector('div.content-header-title h1.title');
-        if (title) {
-            modalTitle.textContent = title.textContent.trim();
-        }
-
-        modalBody.innerHTML = '';
-        modalBody.append(content);
-
-        this.bindModalContent(modalBody);
-    }
-
-    findModalContent(documentNode) {
-        const selectors = [
-            'article.content',
-            '.content-panel',
-            '.ea-content',
-            '.table-responsive',
-            'form',
-        ];
-
-        for (const selector of selectors) {
-            const element = documentNode.querySelector(selector);
-
-            if (element) {
-                return element;
-            }
-        }
-
-        console.error('Unable to find modal content.');
-
-        return null;
+            try {
+                const url = new URL(action, win.location.href);
+                if (url.origin !== window.location.origin) return;
+                url.searchParams.set('embed', '1');
+                form.setAttribute('action', url.toString());
+            } catch { /* ignore */ }
+        });
     }
 
     getOrCreateModal() {
-        let modal = document.getElementById('ea-creatable-association-modal');
+        const existing = document.getElementById('ea-configurable-modal');
+        if (existing) return existing;
 
-        if (modal) {
-            return modal;
-        }
-
-        modal = document.createElement('div');
-        modal.id = 'ea-creatable-association-modal';
+        const modal = document.createElement('div');
+        modal.id = 'ea-configurable-modal';
         modal.className = 'modal fade';
         modal.tabIndex = -1;
         modal.setAttribute('aria-hidden', 'true');
+        modal.setAttribute('data-bs-keyboard', 'false');
 
+        // Use a tall fixed-height body so the iframe has room to render EA pages.
         modal.innerHTML = `
-            <div class='modal-dialog modal-xl'>
-                <div class='modal-content'>
-                    <div class='modal-header'>
-                        <h5 class='modal-title'>Správa verzí</h5>
-                        <button type='button' class='btn-close' data-bs-dismiss='modal' aria-label='Close'></button>
+            <div class="modal-dialog modal-xl modal-dialog-scrollable">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">${this.titleValue}</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
-                    <div class='modal-body'></div>
+                    <div class="modal-body p-0" style="overflow:hidden; height:80vh;">
+                        <iframe
+                            class="ea-configurable-iframe"
+                            style="width:100%;height:100%;border:none;"
+                            src="about:blank"
+                        ></iframe>
+                    </div>
                 </div>
             </div>
         `;
 
         document.body.append(modal);
 
+        // Attach iframe load handler once the element exists.
+        const iframe = modal.querySelector('.ea-configurable-iframe');
+        this.attachIframeHandlers(iframe);
+
         return modal;
     }
 
     disconnect() {
+        const modalElement = document.getElementById('ea-configurable-modal');
+        if (modalElement && this.#modalHiddenHandler) {
+            modalElement.removeEventListener('hidden.bs.modal', this.#modalHiddenHandler);
+        }
         super.disconnect();
     }
-}
+};
 
 export {
     controller_configurable as default

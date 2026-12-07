@@ -11,4 +11,5 @@ interface TreeInterface
     public function getParent();
     public function getChildren();
     public function getSequence();
+    public function getTreeName(): ?string;
 }

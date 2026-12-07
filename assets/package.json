@@ -1,7 +1,7 @@
 {
     "name": "@iamczech/easyadmin-fields",
     "license": "MIT",
-    "version": "1.1.8",
+    "version": "1.1.9",
     "type": "module",
     "files": [
         "dist"
@@ -41,6 +41,12 @@
                 "fetch": "lazy",
                 "enabled": true
             },
+            "duration": {
+                "main": "dist/duration_controller.js",
+                "webpackMode": "lazy",
+                "fetch": "lazy",
+                "enabled": true
+            },
             "switchable": {
                 "main": "dist/switchable_controller.js",
                 "webpackMode": "lazy",
@@ -64,14 +70,22 @@
                 "webpackMode": "lazy",
                 "fetch": "lazy",
                 "enabled": true
+            },
+            "date": {
+                "main": "dist/date_controller.js",
+                "webpackMode": "lazy",
+                "fetch": "lazy",
+                "enabled": true
             }
         },
         "importmap": {
-            "@hotwired/stimulus": "^3.0.0"
+            "@hotwired/stimulus": "^3.0.0",
+            "inputmask": "^5.0.9"
         }
     },
     "peerDependencies": {
-        "@hotwired/stimulus": "^3.0.0"
+        "@hotwired/stimulus": "^3.0.0",
+        "inputmask": "^5.0.9"
     },
     "devDependencies": {
         "@hotwired/stimulus": "^3.0.0"
